@@ -179,6 +179,23 @@ FIXUPS = {
         # RCR tags the unit test manual+xfail; it needs only the installed calibration yaml.
         ("tests/BUILD.bazel", '    tags = [\n        "manual",\n        "xfail",\n    ],\n', ''),
     ],
+    # rviz1_to_rviz2.py and its test were removed upstream (ros2/rviz#1964).
+    "rviz2": [
+        ('BUILD.bazel', 'exports_files(["scripts/rviz1_to_rviz2.py"])\n\n', ''),
+        ('BUILD.bazel', 'py_binary(\n    name = "rviz1_to_rviz2",\n    srcs = [\n        "scripts/rviz1_to_rviz2.py",\n    ],\n    data = [\n        ":ament_index",\n    ],\n    main = "scripts/rviz1_to_rviz2.py",\n    deps = [requirement("pyyaml")],\n)\n', ''),
+        ('BUILD.bazel', '    executables = [\n        "scripts/rviz1_to_rviz2.py",\n    ],\n', ''),
+        ('test/BUILD.bazel', 'py_pytest(\n    name = "rviz1_to_2_check",\n    srcs = [\n    ],\n    data = ["//:scripts/rviz1_to_rviz2.py"] + [\n    ],\n    env = {\n        "_CONFIG_PATH": "../rviz2+/test/tools/configs",\n        "_SCRIPT_PATH": "$(rootpath //:scripts/rviz1_to_rviz2.py)",\n    },\n    deps = [requirement("pyyaml")],\n)\n', ''),
+    ],
+    # upstream added test/xml_parsing_test.cpp (ros/pluginlib#317); the reconciler puts it in the plugin library.
+    "pluginlib": [
+        ('test/BUILD.bazel', '        "xml_parsing_test.cpp",\n', ''),
+        ('test/BUILD.bazel', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n])', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n    "xml_parsing_test.cpp",\n])'),
+        ('test/BUILD.bazel', '    "unique_ptr_test",\n]]', '    "unique_ptr_test",\n    "xml_parsing_test",\n]]'),
+        # utest's libraryPathEndingInSeparator prepends to AMENT_PREFIX_PATH, which turns off ament_index_cpp's
+        # runfiles fallback; give it the runfiles root to prepend to.
+        ('test/BUILD.bazel', '    dynamic_deps = [":transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n',
+         '    dynamic_deps = [":transitive_dynamic_deps"],\n    env = {"AMENT_PREFIX_PATH": "."},\n    deps = DEPENDENCIES.values() + [\n'),
+    ],
     "rviz_common": [
         ("BUILD.bazel", '    name = "frame_manager_test",\n    srcs = [],\n    data = TEST_DATA,\n',
          '    name = "frame_manager_test",\n    srcs = [],\n    data = TEST_DATA,\n'

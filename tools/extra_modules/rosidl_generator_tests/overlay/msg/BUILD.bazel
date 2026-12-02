@@ -64,6 +64,11 @@ ros_message(
     src = "SmallConstant.msg",
 )
 
+ros_message(
+    name = "StringConstants",
+    src = "StringConstants.msg",
+)
+
 ros_idl(
     name = "BasicIdl",
     src = "BasicIdl.idl",

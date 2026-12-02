@@ -12,3 +12,6 @@
 @rviz_default_plugins//test:image_display_test rmw_zenoh_cpp
 @rviz_default_plugins//test:marker_common_test rmw_zenoh_cpp
 @rviz_default_plugins//test:marker_test rmw_zenoh_cpp
+# asserts on action client/server graph info right after creating them, without waiting for discovery
+# (FLAKY on cyclone in run 46278713400, 3/3 FAILED in 46793790164); needs a wait upstream in rclpy
+@rclpy//test:test_node rmw_cyclonedds_cpp
