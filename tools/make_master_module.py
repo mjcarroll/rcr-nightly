@@ -111,6 +111,11 @@ def main():
             ov[rel] = sri(mod / "overlay" / rel)
         fx_ok, fx_missed = apply_fixups(pkg, mod / "overlay")
         rec["_fixups"] = {"applied": fx_ok, "missed": fx_missed}
+        # whole overlay files that replace the RCR's, where master is laid out too differently for fixups
+        repl = Path(__file__).resolve().parent / "overlay_replacements" / pkg
+        for pf in sorted(p for p in repl.rglob("*") if p.is_file()):
+            rel = str(pf.relative_to(repl))
+            shutil.copy(pf, mod / "overlay" / rel); ov[rel] = sri(mod / "overlay" / rel)
         text = (base / "MODULE.bazel").read_text()
         pkg_xml = (work / "package.xml").read_text() if (work / "package.xml").exists() else ""
         text, deprep = reconcile_deps(mod / "overlay", pkg_xml, base_pkg_xml, text, ws, Path(a.rcr).resolve() / "modules")

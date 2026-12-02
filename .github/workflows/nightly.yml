@@ -12,7 +12,7 @@ on:
         default: '12'
       rmws:
         description: 'Space-separated RMW implementations to run the suite against'
-        default: 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp'
+        default: 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp rmw_connextdds'
       slim:
         description: 'Slim @rosdistro//:ament_package (drop the undeclared opencv/Ogre/pip bundle from every package)'
         default: true
@@ -60,7 +60,7 @@ jobs:
       - id: plan
         env:
           MAX_SHARDS: ${{ inputs.max_shards || '12' }}
-          RMWS: ${{ inputs.rmws || 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp' }}
+          RMWS: ${{ inputs.rmws || 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp rmw_connextdds' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, math, os
@@ -98,7 +98,7 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.15.0
         with:
           bazelisk-cache: true
-          disk-cache: nightly-${{ matrix.shard }}
+          disk-cache: ${{ matrix.rmw != 'rmw_connextdds' && format('nightly-{0}', matrix.shard) || '' }}
           repository-cache: true
       - name: BuildBuddy
         env:

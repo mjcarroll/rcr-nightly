@@ -44,6 +44,13 @@ Hosted runners (4 cores, ~14 GB disk, 6 h cap) are a lot smaller than the machin
 on, so treat the first runs as experimental: shard count, disk cleanup and the cache may need tuning.
 Tests needing a display (rviz) or tracing (`--@rosdistro//:enable_tracing`) are not expected to pass yet.
 
+## RTI Connext DDS
+
+The `rmw_connextdds` shards pass `--repo_env=RTI_CONNEXT_DDS_ACCEPT_LICENSE=1`, accepting the
+[RTI License Agreement](https://www.rti.com/terms) (`tools/run_nightly_master.sh`). They read from the
+remote cache but never upload to it or keep a disk cache. Running with `NIGHTLY_RMW=rmw_connextdds`
+locally accepts the agreement too.
+
 ## Caching
 
 Runs use [BuildBuddy](https://www.buildbuddy.io) as a remote cache and for the build/test results UI

@@ -262,6 +262,7 @@ FIXUPS = {
          '    flag_values = {"@rosdistro//:rmw": "rmw_fastrtps_dynamic_cpp"},\n)\n\n', ""),
         ("BUILD.bazel", '            "@rmw_fastrtps_dynamic_cpp",\n', ""),
         ("BUILD.bazel", '            "@rmw_fastrtps_dynamic_cpp//:ament_package",\n', ""),
+        ("BUILD.bazel", '        ":rmw_fastrtps_dynamic_cpp": ["@rmw_fastrtps_dynamic_cpp//:ament_package"],\n', ""),
         ("BUILD.bazel", '        "@rmw_fastrtps_dynamic_cpp//:ament_package",\n', ""),
         ("BUILD.bazel",
          '        ":rmw_fastrtps_dynamic_cpp": "@rmw_fastrtps_dynamic_cpp//:rmw_fastrtps_dynamic_cpp_library",\n', ""),
@@ -272,6 +273,12 @@ FIXUPS = {
 
 # MODULE.bazel edits: (old module dep to drop, new module deps to add), versions come from the workspace pins.
 MODULE_FIXUPS = {
+    # its BUILD.bazel is replaced (overlay_replacements), so reconcile_deps does not see what to add
+    "rmw_connextdds": (["rmw_connextdds_common"],
+                       ["rcpputils", "rcutils", "rmw", "rmw_dds_common", "rmw_security_common", "rosidl_runtime_c",
+                        "rosidl_runtime_cpp", "rosidl_typesupport_fastrtps_c", "rosidl_typesupport_fastrtps_cpp",
+                        "rosidl_typesupport_introspection_c", "rosidl_typesupport_introspection_cpp",
+                        "rti_connext_dds_cmake_module", "tracetools"]),
     "camera_info_manager_py": ([], ["ament_mypy"]),
     "rmw_implementation": (["rmw_fastrtps_dynamic_cpp"], []),
     "rosbag2_py": ([], ["rosbag2_interfaces"]),

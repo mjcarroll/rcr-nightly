@@ -8,6 +8,8 @@
 #      SINCE_HOURS=N      only test what changed on the tracked branches in the last N hours (+ everything
 #                         downstream of it): writes the affected test targets to nightly-targets.txt
 #      NIGHTLY_RMW=r      the RMW the tests run against; rmw_zenoh_cpp also starts the router it needs
+#                         rmw_connextdds accepts the RTI License Agreement (https://www.rti.com/terms) and
+#                         disables cache uploads, since RTI's binaries may not be redistributed
 #      NO_PINS=1          do not force the module versions in tools/version_pins.bazel (zenoh-c / zenoh-cpp 1.10.1)
 #      NO_LINT=1          do not add the ament_lint_auto lint tests (copyright/cpplint/lint_cmake/uncrustify/xmllint)
 #      SLIM_ROSDISTRO=1   patch @rosdistro//:ament_package to not bundle every third-party lib / pip wheel
@@ -73,4 +75,8 @@ if [ "${NIGHTLY_RMW:-}" = "rmw_zenoh_cpp" ]; then
   sleep 3
   kill -0 $ZENOHD 2>/dev/null || { echo "== rmw_zenohd did not start:"; cat ../../zenohd.log; exit 1; }
 fi
-bazel test --config=ci --target_pattern_file=nightly-targets.txt --keep_going "$@"
+RMW_FLAGS=()
+if [ "${NIGHTLY_RMW:-}" = "rmw_connextdds" ]; then
+  RMW_FLAGS=(--repo_env=RTI_CONNEXT_DDS_ACCEPT_LICENSE=1 --remote_upload_local_results=false --disk_cache=)
+fi
+bazel test --config=ci --target_pattern_file=nightly-targets.txt --keep_going "$@" ${RMW_FLAGS[@]+"${RMW_FLAGS[@]}"}
