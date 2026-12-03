@@ -13,6 +13,10 @@ on:
       rmws:
         description: 'Space-separated RMW implementations to run the suite against'
         default: 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp rmw_connextdds'
+      cache_test_results:
+        description: 'Reuse cached results for tests whose inputs did not change (the nightly re-executes everything)'
+        default: false
+        type: boolean
       slim:
         description: 'Slim @rosdistro//:ament_package (drop the undeclared opencv/Ogre/pip bundle from every package)'
         default: true
@@ -138,7 +142,7 @@ jobs:
           mv prepared/master-registry .
           SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/ros-central-registry/workspace/nightly-targets.txt \
             NIGHTLY_SHARD=${{ matrix.shard }}/${{ needs.prepare.outputs.shards }} \
-            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=128 --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} 2>&1 | tee nightly.log || true
+            tools/run_nightly_master.sh --test_output=errors ${{ !inputs.cache_test_results && '--nocache_test_results' || '' }} --jobs=128 --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} 2>&1 | tee nightly.log || true
       - name: Summarize
         if: always()
         run: |
@@ -201,7 +205,7 @@ jobs:
           mv prepared/master-registry .
           printf '%s\n' '@test_tracetools//...' '@test_tracetools_launch//...' '@tracetools//...' '@tracetools_trace//...' '@tracetools_test//...' '@tracetools_launch//...' '@tracetools_read//...' '@ros2trace//...' > tracing-targets.txt
           SKIP_GENERATE=1 NIGHTLY_TARGETS=tracing-targets.txt \
-            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=128 --test_env=RMW_IMPLEMENTATION=rmw_fastrtps_cpp --test_tag_filters=-lint --@rosdistro//:enable_tracing 2>&1 | tee nightly.log || true
+            tools/run_nightly_master.sh --test_output=errors ${{ !inputs.cache_test_results && '--nocache_test_results' || '' }} --jobs=128 --test_env=RMW_IMPLEMENTATION=rmw_fastrtps_cpp --test_tag_filters=-lint --@rosdistro//:enable_tracing 2>&1 | tee nightly.log || true
       - name: Summarize
         if: always()
         run: python3 tools/summarize_nightly.py nightly.log --json summary-rmw_fastrtps_cpp-100.json | tee -a "$GITHUB_STEP_SUMMARY"
