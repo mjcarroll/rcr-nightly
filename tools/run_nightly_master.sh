@@ -77,6 +77,6 @@ if [ "${NIGHTLY_RMW:-}" = "rmw_zenoh_cpp" ]; then
 fi
 RMW_FLAGS=()
 if [ "${NIGHTLY_RMW:-}" = "rmw_connextdds" ]; then
-  RMW_FLAGS=(--repo_env=RTI_CONNEXT_DDS_ACCEPT_LICENSE=1 --remote_upload_local_results=false --disk_cache=)
+  RMW_FLAGS=(--repo_env=RTI_CONNEXT_DDS_ACCEPT_LICENSE=1 --remote_executor= --remote_upload_local_results=false --disk_cache=)
 fi
 bazel test --config=ci --target_pattern_file=nightly-targets.txt --keep_going "$@" ${RMW_FLAGS[@]+"${RMW_FLAGS[@]}"}

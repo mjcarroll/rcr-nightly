@@ -51,9 +51,12 @@ The `rmw_connextdds` shards pass `--repo_env=RTI_CONNEXT_DDS_ACCEPT_LICENSE=1`, 
 remote cache but never upload to it or keep a disk cache. Running with `NIGHTLY_RMW=rmw_connextdds`
 locally accepts the agreement too.
 
-## Caching
+## Caching and remote execution
 
-Runs use [BuildBuddy](https://www.buildbuddy.io) as a remote cache and for the build/test results UI
+CI compiles on BuildBuddy remote executors (the `rcr-nightly` org) and runs tests on the GitHub runner;
+`rmw_connextdds` shards build locally.
+
+Runs use [BuildBuddy](https://www.buildbuddy.io) as a remote cache, remote executor and for the build/test results UI
 when the `BUILDBUDDY_API_KEY` repository secret is set (`ci/buildbuddy.sh` writes `~/.bazelrc`; it
 overrides RCR's read-only default cache, so the first run populates it). Without the secret, runs fall
 back to the GitHub Actions disk cache and RCR's read-only cache. Set it with:
