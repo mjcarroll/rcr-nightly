@@ -1,11 +1,294 @@
---- a/src/rcl/node.c
-+++ b/src/rcl/node.c
-@@ -133,7 +133,7 @@
-   RCUTILS_LOG_DEBUG_NAMED(
-     ROS_PACKAGE_NAME, "Initializing node '%s' in namespace '%s'", name, namespace_);
-   if (node->impl) {
--    RCL_SET_ERROR_MSG("node already initialized, or struct memory was unintialized");
-+    RCL_SET_ERROR_MSG("node already initialized, or struct memory was uninitialized");
-     return RCL_RET_ALREADY_INIT;
+ros2/rcl#1368 at 2dfb524bac4f57116febd856e6b1e7ea58a2a0cc
+diff --git a/include/rcl/logging_rosout.h b/include/rcl/logging_rosout.h
+index 96bdc9010..9cf66b17c 100644
+--- a/include/rcl/logging_rosout.h
++++ b/include/rcl/logging_rosout.h
+@@ -84,7 +84,8 @@ rcl_logging_rosout_fini(void);
+  * Calling this for an rcl_node_t will create a new publisher on that node that will be
+  * used by the logging system to publish all log messages from that Node's logger.
+  *
+- * If a publisher already exists for this node then a new publisher will NOT be created.
++ * Nodes with the same logger name share the publisher created for the first node.
++ * That node remains the owner; a new publisher will NOT be created for a duplicate.
+  *
+  * It is expected that after creating a rosout publisher with this function
+  * rcl_logging_destroy_rosout_publisher_for_node() will be called for the node to cleanup
+@@ -116,6 +117,10 @@ rcl_logging_rosout_init_publisher_for_node(
+  * Calling this for an rcl_node_t will destroy the rosout publisher on that node and remove it from
+  * the logging system so that no more Log messages are published to this function.
+  *
++ * Calling this for a non-owning node leaves the shared publisher registered. Calling it
++ * for the owner stops rosout publication for all nodes sharing that logger name, even
++ * if other nodes remain alive. Ownership is not transferred to a remaining node.
++ * Any remaining subordinate loggers using that publisher are also removed.
+  *
+  * <hr>
+  * Attribute          | Adherence
+diff --git a/src/rcl/logging_rosout.c b/src/rcl/logging_rosout.c
+index 6ed77b39d..7276623e9 100644
+--- a/src/rcl/logging_rosout.c
++++ b/src/rcl/logging_rosout.c
+@@ -99,6 +99,9 @@ rcl_ret_t rcl_logging_rosout_init(const rcl_allocator_t * allocator)
+   return status;
+ }
+ 
++static rcl_ret_t
++_rcl_logging_rosout_clear_sublogger_map_item(void * value);
++
+ static rcl_ret_t
+ _rcl_logging_rosout_remove_logger_map(rcl_node_t * node)
+ {
+@@ -113,6 +116,15 @@ _rcl_logging_rosout_remove_logger_map(rcl_node_t * node)
+   while (RCL_RET_OK == status && RCUTILS_RET_OK == hashmap_ret) {
+     if (entry.node == node) {
+       status = rcl_convert_rcutils_ret_to_rcl_ret(rcutils_hash_map_unset(&__logger_map, &key));
++      if (RCL_RET_OK == status && rcutils_hash_map_key_exists(&__sublogger_map, &key)) {
++        rosout_sublogger_entry_t sublogger_entry;
++        status = rcl_convert_rcutils_ret_to_rcl_ret(
++          rcutils_hash_map_get(&__sublogger_map, &key, &sublogger_entry));
++        if (RCL_RET_OK == status) {
++          // The logger map must release this key before its backing name is freed.
++          status = _rcl_logging_rosout_clear_sublogger_map_item(&sublogger_entry);
++        }
++      }
+       previous_key = NULL;
+     } else {
+       previous_key = key;
+@@ -122,7 +134,10 @@ _rcl_logging_rosout_remove_logger_map(rcl_node_t * node)
+         &__logger_map, previous_key ? &previous_key : NULL, &key, &entry);
+     }
    }
-   // Make sure rcl has been initialized.
+-  return RCL_RET_OK;
++  if (RCL_RET_OK == status && RCUTILS_RET_HASH_MAP_NO_MORE_ENTRIES != hashmap_ret) {
++    status = rcl_convert_rcutils_ret_to_rcl_ret(hashmap_ret);
++  }
++  return status;
+ }
+ 
+ static rcl_ret_t
+@@ -146,8 +161,10 @@ _rcl_logging_rosout_clear_sublogger_map_item(void * value)
+   rosout_sublogger_entry_t * entry = (rosout_sublogger_entry_t *)value;
+   rcl_ret_t status = rcl_convert_rcutils_ret_to_rcl_ret(
+     rcutils_hash_map_unset(&__sublogger_map, &entry->name));
+-  __rosout_allocator.deallocate(entry->name, __rosout_allocator.state);
+-  __rosout_allocator.deallocate(entry->count, __rosout_allocator.state);
++  if (RCL_RET_OK == status) {
++    __rosout_allocator.deallocate(entry->name, __rosout_allocator.state);
++    __rosout_allocator.deallocate(entry->count, __rosout_allocator.state);
++  }
+ 
+   return status;
+ }
+@@ -235,9 +252,9 @@ rcl_ret_t rcl_logging_rosout_init_publisher_for_node(rcl_node_t * node)
+       "rcl.logging_rosout",
+       "Publisher already registered for node name: '%s'. If this is due to multiple nodes "
+       "with the same name then all logs for the logger named '%s' will go out over "
+-      "the existing publisher. As soon as any node with that name is destructed "
+-      "it will unregister the publisher, preventing any further logs for that name from "
+-      "being published on the rosout topic.",
++      "the existing publisher. When the node that created the publisher is destroyed, "
++      "it will unregister the publisher, preventing further logs for that name from "
++      "being published on the rosout topic, even if other nodes with that name remain alive.",
+       node_name,
+       logger_name);
+     return RCL_RET_OK;
+@@ -298,12 +315,13 @@ rcl_ret_t rcl_logging_rosout_fini_publisher_for_node(rcl_node_t * node)
+   // fini the publisher and remove the entry from the map
+   status = rcl_convert_rcutils_ret_to_rcl_ret(
+     rcutils_hash_map_get(&__logger_map, &logger_name, &entry));
++  // Duplicate nodes share the publisher; keep its entry until the owner finalizes it.
+   if (RCL_RET_OK == status && node == entry.node) {
+     status = rcl_publisher_fini(&entry.publisher, entry.node);
+-  }
+-  if (RCL_RET_OK == status) {
+-    // delete all entries using this node
+-    status = rcl_convert_rcutils_ret_to_rcl_ret(_rcl_logging_rosout_remove_logger_map(entry.node));
++    if (RCL_RET_OK == status) {
++      status =
++        rcl_convert_rcutils_ret_to_rcl_ret(_rcl_logging_rosout_remove_logger_map(entry.node));
++    }
+   }
+ 
+   return status;
+diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
+index 466078b4f..b037178c0 100644
+--- a/test/CMakeLists.txt
++++ b/test/CMakeLists.txt
+@@ -141,6 +141,7 @@ target_link_libraries(test_wait ${PROJECT_NAME} mimick osrf_testing_tools_cpp::m
+ 
+ ament_add_gtest_executable(test_logging_rosout
+   rcl/test_logging_rosout.cpp
++  rcl/test_logging_rosout_duplicates.cpp
+ )
+ target_link_libraries(test_logging_rosout ${PROJECT_NAME} osrf_testing_tools_cpp::memory_tools rcl_interfaces::rcl_interfaces)
+ 
+diff --git a/test/rcl/test_logging_rosout_duplicates.cpp b/test/rcl/test_logging_rosout_duplicates.cpp
+new file mode 100644
+index 000000000..f184d116d
+--- /dev/null
++++ b/test/rcl/test_logging_rosout_duplicates.cpp
+@@ -0,0 +1,164 @@
++// Copyright 2026 NVIDIA CORPORATION & AFFILIATES
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#include <gtest/gtest.h>
++
++#include <string>
++#include <tuple>
++
++#include "osrf_testing_tools_cpp/scope_exit.hpp"
++#include "rcl/error_handling.h"
++#include "rcl/logging.h"
++#include "rcl/logging_rosout.h"
++#include "rcl/rcl.h"
++
++class TestLoggingRosoutDuplicates
++  : public ::testing::Test, public ::testing::WithParamInterface<std::tuple<bool, bool>>
++{
++protected:
++  void SetUp() override
++  {
++    auto allocator = rcl_get_default_allocator();
++    auto init_options = rcl_get_zero_initialized_init_options();
++    ASSERT_EQ(RCL_RET_OK, rcl_init_options_init(&init_options, allocator));
++    OSRF_TESTING_TOOLS_CPP_SCOPE_EXIT(
++    {
++      EXPECT_EQ(RCL_RET_OK, rcl_init_options_fini(&init_options));
++    });
++    const char * argv[] = {"--ros-args", "--disable-rosout-logs"};
++    const auto ret = std::get<0>(GetParam()) ?
++      rcl_init(0, nullptr, &init_options, &context_) :
++      rcl_init(2, argv, &init_options, &context_);
++    ASSERT_EQ(RCL_RET_OK, ret);
++    // Configuration can initialize some logging resources before returning an error.
++    logging_cleanup_required_ = true;
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_configure(&context_.global_arguments, &allocator));
++    options_.enable_rosout = std::get<1>(GetParam());
++    ASSERT_EQ(RCL_RET_OK,
++      rcl_node_init(&owner_, "duplicate", "/rosout_test", &context_, &options_));
++    if (rcl_logging_rosout_enabled() && options_.enable_rosout) {
++      ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_init_publisher_for_node(&owner_));
++    }
++    ASSERT_EQ(
++      RCL_RET_OK, rcl_node_init(&duplicate_, "duplicate", "/rosout_test", &context_, &options_));
++    if (rcl_logging_rosout_enabled() && options_.enable_rosout) {
++      ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_init_publisher_for_node(&duplicate_));
++    } else {
++      GTEST_SKIP() << "Rosout is disabled";
++    }
++  }
++
++  void TearDown() override
++  {
++    for (auto * node : {&duplicate_, &owner_}) {
++      if (node->impl) {
++        if (rcl_logging_rosout_enabled() && options_.enable_rosout) {
++          EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(node));
++        }
++        EXPECT_EQ(RCL_RET_OK, rcl_node_fini(node));
++      }
++    }
++    if (context_.impl) {
++      if (rcl_context_is_valid(&context_)) {
++        EXPECT_EQ(RCL_RET_OK, rcl_shutdown(&context_));
++      }
++      EXPECT_EQ(RCL_RET_OK, rcl_context_fini(&context_));
++    }
++    if (logging_cleanup_required_) {
++      EXPECT_EQ(RCL_RET_OK, rcl_logging_fini());
++    }
++  }
++
++  bool logging_cleanup_required_ = false;
++  rcl_node_options_t options_ = rcl_node_get_default_options();
++  rcl_context_t context_ = rcl_get_zero_initialized_context();
++  rcl_node_t owner_ = rcl_get_zero_initialized_node();
++  rcl_node_t duplicate_ = rcl_get_zero_initialized_node();
++};
++
++TEST_P(TestLoggingRosoutDuplicates, duplicate_destroyed_first_preserves_owner)
++{
++  const char * logger = rcl_node_get_logger_name(&owner_);
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "existing_child"));
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&duplicate_));
++  EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_remove_sublogger(logger, "existing_child"));
++  // A child logger can only be registered while the owning publisher remains registered.
++  const auto ret = rcl_logging_rosout_add_sublogger(logger, "after_duplicate");
++  EXPECT_EQ(RCL_RET_OK, ret) << rcl_get_error_string().str;
++  if (ret == RCL_RET_OK) {
++    EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_remove_sublogger(logger, "after_duplicate"));
++  } else {
++    rcl_reset_error();
++  }
++}
++
++TEST_P(TestLoggingRosoutDuplicates, owner_destroyed_first_removes_publisher)
++{
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&owner_));
++  EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&duplicate_));
++  EXPECT_EQ(RCL_RET_NOT_FOUND,
++    rcl_logging_rosout_add_sublogger(rcl_node_get_logger_name(&duplicate_), "after_owner"));
++  rcl_reset_error();
++}
++
++TEST_P(TestLoggingRosoutDuplicates, owner_cleanup_releases_sublogger_metadata)
++{
++  const char * logger = rcl_node_get_logger_name(&owner_);
++  const std::string child = std::string(logger) + ".child";
++  for (size_t i = 0; i < 8; ++i) {
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "child"));
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "child"));
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(child.c_str(), "grandchild"));
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&owner_));
++    // Reusing names must not overwrite metadata retained from the previous publisher.
++    ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_init_publisher_for_node(&owner_));
++  }
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "child"));
++  EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_remove_sublogger(logger, "child"));
++  EXPECT_EQ(RCL_RET_NOT_FOUND, rcl_logging_rosout_remove_sublogger(logger, "child"));
++  rcl_reset_error();
++}
++
++TEST_P(TestLoggingRosoutDuplicates, global_cleanup_releases_sublogger_metadata)
++{
++  const char * logger = rcl_node_get_logger_name(&owner_);
++  const std::string child = std::string(logger) + ".child";
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "child"));
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(logger, "child"));
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(child.c_str(), "grandchild"));
++  EXPECT_EQ(RCL_RET_OK, rcl_logging_fini());
++}
++
++TEST_P(TestLoggingRosoutDuplicates, owner_cleanup_preserves_other_node_subloggers)
++{
++  auto other = rcl_get_zero_initialized_node();
++  OSRF_TESTING_TOOLS_CPP_SCOPE_EXIT(
++  {
++    if (other.impl) {
++      EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&other));
++      EXPECT_EQ(RCL_RET_OK, rcl_node_fini(&other));
++    }
++  });
++  auto options = rcl_node_get_default_options();
++  ASSERT_EQ(RCL_RET_OK, rcl_node_init(&other, "other", "/rosout_test", &context_, &options));
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_init_publisher_for_node(&other));
++  const char * other_logger = rcl_node_get_logger_name(&other);
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_add_sublogger(other_logger, "child"));
++  ASSERT_EQ(RCL_RET_OK, rcl_logging_rosout_fini_publisher_for_node(&owner_));
++  EXPECT_EQ(RCL_RET_OK, rcl_logging_rosout_remove_sublogger(other_logger, "child"));
++}
++
++INSTANTIATE_TEST_SUITE_P(
++  RosoutOptions, TestLoggingRosoutDuplicates,
++  ::testing::Combine(::testing::Bool(), ::testing::Bool()));
