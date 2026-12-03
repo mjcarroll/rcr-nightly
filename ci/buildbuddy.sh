@@ -36,9 +36,9 @@ common --remote_executor=grpcs://rcr-nightly.buildbuddy.io
 common --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04:latest
 common --noremote_upload_local_results
 build --jobs=80
-test --strategy=TestRunner=sandboxed,local
+test --remote_download_regex=.*/testlogs/.*
 RC
-  echo "BuildBuddy remote execution enabled (build remote, test local)"
+  echo "BuildBuddy remote execution enabled (build and test remote)"
 fi
 chmod 600 "$HOME/.bazelrc"
 echo "BuildBuddy configured (upload=$upload)"
