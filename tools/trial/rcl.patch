@@ -1,0 +1,11 @@
+--- a/src/rcl/node.c
++++ b/src/rcl/node.c
+@@ -133,7 +133,7 @@
+   RCUTILS_LOG_DEBUG_NAMED(
+     ROS_PACKAGE_NAME, "Initializing node '%s' in namespace '%s'", name, namespace_);
+   if (node->impl) {
+-    RCL_SET_ERROR_MSG("node already initialized, or struct memory was unintialized");
++    RCL_SET_ERROR_MSG("node already initialized, or struct memory was uninitialized");
+     return RCL_RET_ALREADY_INIT;
+   }
+   // Make sure rcl has been initialized.

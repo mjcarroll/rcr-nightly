@@ -13,6 +13,9 @@ on:
       rmws:
         description: 'Space-separated RMW implementations to run the suite against'
         default: 'rmw_fastrtps_cpp rmw_cyclonedds_cpp rmw_zenoh_cpp rmw_connextdds'
+      baseline_run:
+        description: 'Trial: reuse the sources of this run id and apply tools/trial/*.patch on top'
+        default: ''
       cache_test_results:
         description: 'Reuse cached results for tests whose inputs did not change (the nightly re-executes everything)'
         default: false
@@ -48,10 +51,18 @@ jobs:
           key: mm-cache-${{ github.run_id }}
           restore-keys: mm-cache-
       - name: Generate master registry and select targets
+        env:
+          BASELINE_RUN: ${{ inputs.baseline_run }}
         run: |
           ci/setup.sh
           [ "$SINCE_HOURS" = "0" ] && unset SINCE_HOURS
-          GENERATE_ONLY=1 tools/run_nightly_master.sh
+          if [ -n "$BASELINE_RUN" ]; then
+            gh run download "$BASELINE_RUN" -R "$GITHUB_REPOSITORY" -n prepared -D .
+            python3 tools/trial/apply.py
+            SKIP_GENERATE=1 GENERATE_ONLY=1 NIGHTLY_TARGETS=<(cat ros-central-registry/workspace/nightly-targets.txt) tools/run_nightly_master.sh
+          else
+            GENERATE_ONLY=1 tools/run_nightly_master.sh
+          fi
       # Loading + analysis of every selected target (no actions run): a registry that does not load or analyse
       # (unknown repo, bad label, missing dep) fails here instead of in every test shard.
       - name: Analysis check
