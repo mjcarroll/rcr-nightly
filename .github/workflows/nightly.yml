@@ -18,6 +18,11 @@ on:
         default: true
         type: boolean
 
+# one run per branch: runs share the BuildBuddy executors, so a newer one cancels the older
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GH_TOKEN: ${{ github.token }}  # tools resolve master SHAs / recent commits with `gh api`
   MM_CACHE: ${{ github.workspace }}/.mm_cache
