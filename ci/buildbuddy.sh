@@ -36,6 +36,8 @@ common --remote_executor=grpcs://rcr-nightly.buildbuddy.io
 common --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04:latest
 common --noremote_upload_local_results
 build --jobs=80
+# this genrule runs a freshly built tool that cannot load libc++.so.1 on the executor image
+build --strategy_regexp=container_node_sizes=local
 test --strategy=TestRunner=sandboxed,local
 RC
   echo "BuildBuddy remote execution enabled (build remote, test local)"
