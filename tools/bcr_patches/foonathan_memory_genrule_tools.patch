@@ -1,0 +1,11 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -18,7 +18,7 @@
+ 
+ genrule(
+     name = "container_node_sizes_impl",
+-    srcs = [":foonathan_memory_node_size_debugger"],
++    tools = [":foonathan_memory_node_size_debugger"],
+     outs = [
+ 	"container_node_sizes_impl.hpp"
+     ],
