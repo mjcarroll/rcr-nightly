@@ -33,7 +33,7 @@ RC
 if [ "${BB_RBE:-1}" = "1" ]; then
   cat >> "$HOME/.bazelrc" <<RC
 common --remote_executor=grpcs://rcr-nightly.buildbuddy.io
-common --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04:latest
+common --remote_default_exec_properties=container-image=docker://ghcr.io/mjcarroll/rcr-nightly-rbe@sha256:4b3b4de588af72470c84e2537feb1409a40d20503614e7a24e07b111a107d0a9
 common --noremote_upload_local_results
 build --jobs=80
 test --remote_download_regex=.*/testlogs/.*
