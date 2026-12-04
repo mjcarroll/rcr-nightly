@@ -269,6 +269,13 @@ FIXUPS = {
         ("BUILD.bazel",
          '        ":rmw_fastrtps_dynamic_cpp": "@rmw_fastrtps_dynamic_cpp//:rmw_fastrtps_dynamic_cpp",\n', ""),
     ],
+    # ros2/rcl#1373 added a gtest that the reconciler appends to the wait_for_entity_helpers library; it is
+    # its own test binary (CMake: ament_add_gtest_executable).
+    "rcl": [
+        ("test/BUILD.bazel", '        "rcl/test_logging_rosout_cleanup_error.cpp",\n', ''),
+        ("test/BUILD.bazel", '    "test_logging_rosout",\n',
+         '    "test_logging_rosout",\n    "test_logging_rosout_cleanup_error",\n'),
+    ],
 }
 
 # MODULE.bazel edits: (old module dep to drop, new module deps to add), versions come from the workspace pins.
