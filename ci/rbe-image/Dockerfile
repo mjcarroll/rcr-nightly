@@ -7,3 +7,4 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
       libegl1 libgl1 libopengl0 libglx0 libx11-6 libxcb1 libxkbcommon0 libfontconfig1 libdbus-1-3 \
       xvfb libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
+COPY --chmod=755 with-display /usr/local/bin/with-display

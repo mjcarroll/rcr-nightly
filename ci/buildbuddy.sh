@@ -33,11 +33,15 @@ RC
 if [ "${BB_RBE:-1}" = "1" ]; then
   cat >> "$HOME/.bazelrc" <<RC
 common --remote_executor=grpcs://rcr-nightly.buildbuddy.io
-common --remote_default_exec_properties=container-image=docker://ghcr.io/mjcarroll/rcr-nightly-rbe@sha256:4b3b4de588af72470c84e2537feb1409a40d20503614e7a24e07b111a107d0a9
+common --remote_default_exec_properties=container-image=docker://ghcr.io/mjcarroll/rcr-nightly-rbe@
 common --noremote_upload_local_results
 build --jobs=80
 test --remote_download_regex=.*/testlogs/.*
+# rviz tests need an X server, which the executors do not run (ci/rbe-image/with-display)
+test --run_under=/usr/local/bin/with-display
 RC
+  # tests that run on this machine need the wrapper at the same path
+  sudo install -m 755 "$(dirname "$0")/rbe-image/with-display" /usr/local/bin/with-display
   echo "BuildBuddy remote execution enabled (build and test remote)"
 fi
 chmod 600 "$HOME/.bazelrc"
