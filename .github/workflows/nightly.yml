@@ -60,8 +60,12 @@ jobs:
         working-directory: ros-central-registry/workspace
         run: |
           [ -s nightly-targets.txt ] || exit 0
-          bazel build --nobuild --config=ci --keep_going --target_pattern_file=nightly-targets.txt 2>&1 | tail -n 60
-          exit ${PIPESTATUS[0]}
+          rc=0
+          bazel build --nobuild --config=ci --keep_going --target_pattern_file=nightly-targets.txt > analysis.log 2>&1 || rc=$?
+          # the root errors are usually far above the tail (one warning per affected target follows them)
+          [ $rc -eq 0 ] || { grep -A5 '^ERROR' analysis.log | head -n 200; echo ...; }
+          tail -n 60 analysis.log
+          exit $rc
       - id: plan
         env:
           MAX_SHARDS: ${{ inputs.max_shards || '12' }}
