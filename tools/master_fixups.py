@@ -200,6 +200,14 @@ FIXUPS = {
         # runfiles fallback; give it the runfiles root to prepend to.
         ('test/BUILD.bazel', '    dynamic_deps = [":transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n',
          '    dynamic_deps = [":transitive_dynamic_deps"],\n    env = {"AMENT_PREFIX_PATH": "."},\n    deps = DEPENDENCIES.values() + [\n'),
+        # ros/pluginlib#319: list_plugins_test is its own gtest that runs the list_plugins binary.
+        ('test/BUILD.bazel', '        "list_plugins_test.cpp",\n', ''),
+        ('test/BUILD.bazel', '[cc_test(\n    name = "pluginlib_{0}"',
+         'cc_test(\n    name = "pluginlib_list_plugins_test",\n    srcs = ["list_plugins_test.cpp"],\n'
+         '    data = [\n        ":ament_index_real",\n        "//:ament_index",\n        "//:list_plugins",\n    ],\n'
+         '    dynamic_deps = [":transitive_dynamic_deps"],\n    env = {"AMENT_PREFIX_PATH": "."},\n'
+         '    local_defines = [\'LIST_PLUGINS_EXECUTABLE=\\\\"../pluginlib+/list_plugins\\\\"\'],\n'
+         '    deps = DEPENDENCIES.values() + [\n        "@rosdistro//cc:googletest",\n    ],\n)\n\n[cc_test(\n    name = "pluginlib_{0}"'),
     ],
     "rviz_common": [
         ("BUILD.bazel", '    name = "frame_manager_test",\n    srcs = [],\n    data = TEST_DATA,\n',
