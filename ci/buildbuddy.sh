@@ -17,6 +17,7 @@ common --bes_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY
 common --remote_upload_local_results=$upload
 common --remote_timeout=600
 common --remote_cache_compression
+common --experimental_remote_cache_chunking
 common --remote_grpc_log=${RUNNER_TEMP:-/tmp}/bazel-remote-grpc.log
 common --execution_log_compact_file=${RUNNER_TEMP:-/tmp}/execution_log.binpb.zst
 common --noslim_profile
