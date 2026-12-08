@@ -21,6 +21,7 @@ from add_lint import add_lint
 
 CACHE = Path(os.environ.get("MM_CACHE", os.path.expanduser("~/.cache/mm_cache"))); CACHE.mkdir(parents=True, exist_ok=True)
 HERE = Path(__file__).resolve().parent
+OVERRIDES = json.loads(Path(os.environ["REF_OVERRIDES"]).read_text()) if os.environ.get("REF_OVERRIDES") else {}
 
 
 def sri(p):
@@ -42,7 +43,7 @@ def latest_version(modules_dir, name):
 def one(pkg, rcr, out, ws_text=""):
     spec_dir = HERE / "extra_modules" / pkg
     spec = json.load(open(spec_dir / "spec.json"))
-    sha = json.loads(subprocess.run(["gh", "api", f"repos/{spec['repo']}/commits/{spec['ref']}"],
+    sha = json.loads(subprocess.run(["gh", "api", f"repos/{spec['repo']}/commits/{OVERRIDES.get(spec['repo'], spec['ref'])}"],
                                     capture_output=True, text=True, check=True).stdout)["sha"]
     tmp = Path(tempfile.mkdtemp(prefix=f"xm_{pkg}_"))
     tgz = tmp / "src.tar.gz"

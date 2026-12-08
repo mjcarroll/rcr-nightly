@@ -19,6 +19,8 @@ from rebase_patch import rebase_patch
 
 CACHE = Path(os.environ.get("MM_CACHE", "/tmp/mm_cache")); CACHE.mkdir(parents=True, exist_ok=True)
 _SHA = {}
+# {repo: sha} to build instead of the tracked branch (PR runs, see pr_select.py)
+OVERRIDES = json.loads(Path(os.environ["REF_OVERRIDES"]).read_text()) if os.environ.get("REF_OVERRIDES") else {}
 
 def fetch(url, dst):
     c = CACHE / hashlib.sha256(url.encode()).hexdigest()
@@ -41,6 +43,7 @@ def main():
     out = Path(a.out).resolve(); report = {}
     def one(pkg):
         repo, subdir, ref = pkg2repo[pkg]
+        ref = OVERRIDES.get(repo, ref)
         ver = re.search(rf'bazel_dep\(name = "{pkg}", version = "([^"]+)"\)', ws).group(1)
         base = Path(a.rcr).resolve() / "modules" / pkg / ver
         if (repo, ref) not in _SHA:

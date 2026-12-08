@@ -38,6 +38,15 @@ here once merged. Currently: ros/class_loader#253, ros2/rclpy#1778.
   everything downstream, found with `bazel query rdeps`, as a quick shortcut), then sharded `test`
   jobs consume that output and a `report` job merges the summaries. Tests always re-execute
   (`--nocache_test_results`); only build actions come from the remote cache. Source tarballs are cached by SHA.
+- **pr** (manual): test pull requests and post the result on them.
+  ```bash
+  gh workflow run pr.yml -R mjcarroll/rcr-nightly -f pulls="https://github.com/ros2/rclcpp/pull/N"
+  ```
+  Builds each PR head with the other repos at their tips, tests the changed packages and everything
+  downstream (`-f scope=changed` for the changed packages only), and reports failures the latest nightly
+  does not have. The PR must target the branch the nightly builds. Secrets: `PR_COMMENT_TOKEN` (can comment
+  on the target repos) and optionally `BUILDBUDDY_RO_API_KEY` (a **read-only** BuildBuddy key).
+  The run executes the PR's code, so read the diff before dispatching it.
 - **flake-hunt** (manual): give it targets and `runs_per_test`; it reports pass/flake/timeout counts.
 
 Hosted runners (4 cores, ~14 GB disk, 6 h cap) are a lot smaller than the machine this was developed

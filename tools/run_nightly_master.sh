@@ -7,6 +7,8 @@
 #      SKIP_GENERATE=1    reuse an existing master-registry/ (e.g. downloaded from the prepare job)
 #      SINCE_HOURS=N      only test what changed on the tracked branches in the last N hours (+ everything
 #                         downstream of it): writes the affected test targets to nightly-targets.txt
+#      PR_DIR=d           PR run (d written by pr_select.py): build the PR heads and test what they change plus
+#                         everything downstream; PR_SCOPE=changed tests the changed packages only
 #      NIGHTLY_RMW=r      the RMW the tests run against; rmw_zenoh_cpp also starts the router it needs
 #                         rmw_connextdds accepts the RTI License Agreement (https://www.rti.com/terms) and
 #                         disables cache uploads, since RTI's binaries may not be redistributed
@@ -19,12 +21,21 @@ export PATH="$HOME/.local/bin:$PATH"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"; cd "$HERE"
 W=ros-central-registry/workspace
 trap 'rc=$?; [ $rc -eq 0 ] || { echo "== failed (exit $rc); tail of gen_all.log:"; tail -40 gen_all.log; }' EXIT
+if [ -n "${PR_DIR:-}" ]; then PR_DIR="$(realpath "$PR_DIR")"; export REF_OVERRIDES="$PR_DIR/overrides.json"; fi
 if [ -z "${SKIP_GENERATE:-}" ]; then
   rm -rf master-registry
   python3 -u tools/make_master_module.py --rcr ros-central-registry --out master-registry \
     --workspace-module $W/MODULE.bazel.orig --map ros2_repos_packages.json $(cat pkgs_ros2_repos.txt) > gen_all.log 2>&1
   python3 -u tools/make_extra_module.py --rcr ros-central-registry --out master-registry --workspace-module $W/MODULE.bazel.orig $(ls tools/extra_modules) >> gen_all.log 2>&1
   python3 -u tools/make_bcr_bump.py --out master-registry >> gen_all.log 2>&1
+  # a package that fails to generate falls back to its release, which in a PR run would pass without testing the PR
+  [ -z "${PR_DIR:-}" ] || python3 - "$PR_DIR/changed.txt" <<'PY'
+import json, sys
+report = json.load(open("master-registry/patch_report.json"))
+bad = {p: report[p]["error"] for p in open(sys.argv[1]).read().split() if "error" in report.get(p, {})}
+if bad:
+    sys.exit(f"could not generate modules for changed packages: {bad}")
+PY
 fi
 (cat $W/MODULE.bazel.orig; echo; echo "# --- extra (unreleased) modules ---"; cat master-registry/extra_deps.bazel; echo; echo "# --- master overrides ---"; cat master-registry/overrides.bazel) > $W/MODULE.bazel
 [ -n "${NO_PINS:-}" ] || cat tools/version_pins.bazel >> $W/MODULE.bazel
@@ -44,16 +55,24 @@ echo "single_version_override(module_name = \"rosdistro\", version = \"$RD\", pa
 tr ' ' '\n' < pkgs_ros2_repos.txt | sed '/^$/d; s|^|@|; s|$|//...|' | LC_ALL=C sort > $W/nightly-targets.txt
 for m in $(ls tools/extra_modules); do echo "@$m//..." >> $W/nightly-targets.txt; done
 if [ -n "${NIGHTLY_TARGETS:-}" ]; then cp "$NIGHTLY_TARGETS" $W/nightly-targets.txt; fi
-if [ -n "${SINCE_HOURS:-}" ]; then
-  python3 tools/changed_since.py --hours "$SINCE_HOURS" > $W/changed.txt
-  if [ -s $W/changed.txt ]; then
-    U=$(paste -sd+ $W/nightly-targets.txt | sed 's/+/ + /g'); C=$(sed 's|^|@|; s|$|//...|' $W/changed.txt | paste -sd+ | sed 's/+/ + /g')
-    (cd $W && bazel query "let t = tests(rdeps($U, $C)) in \$t except attr(tags, \"\\bmanual\\b\", \$t)" --config=ci --keep_going --noimplicit_deps 2>/dev/null | LC_ALL=C sort > nightly-targets.affected) || true
-    mv $W/nightly-targets.affected $W/nightly-targets.txt
-  else
+# narrow the targets to what changed: from the branch history (SINCE_HOURS) or from pull requests (PR_DIR)
+if [ -n "${SINCE_HOURS:-}${PR_DIR:-}" ]; then
+  if [ -n "${PR_DIR:-}" ]; then cp "$PR_DIR/changed.txt" $W/changed.txt
+  else python3 tools/changed_since.py --hours "$SINCE_HOURS" > $W/changed.txt; fi
+  if [ ! -s $W/changed.txt ]; then
     : > $W/nightly-targets.txt
+  elif [ "${PR_SCOPE:-}" = "changed" ]; then
+    sed 's|^|@|; s|$|//...|' $W/changed.txt > $W/nightly-targets.txt
+  else
+    U=$(paste -sd+ $W/nightly-targets.txt | sed 's/+/ + /g'); C=$(sed 's|^|@|; s|$|//...|' $W/changed.txt | paste -sd+ | sed 's/+/ + /g')
+    rc=0
+    (cd $W && bazel query "let t = tests(rdeps($U, $C)) in \$t except attr(tags, \"\\bmanual\\b\", \$t)" --config=ci --keep_going --noimplicit_deps 2>query.log | LC_ALL=C sort > nightly-targets.affected) || rc=$?
+    # 3 = partial result (--keep_going): something in the universe does not load
+    [ $rc -eq 0 ] || [ $rc -eq 3 ] || { tail -40 $W/query.log; exit $rc; }
+    mv $W/nightly-targets.affected $W/nightly-targets.txt
+    if [ -n "${PR_DIR:-}" ] && [ ! -s $W/nightly-targets.txt ]; then tail -40 $W/query.log; echo "no test targets found for the changed packages"; exit 1; fi
   fi
-  echo "SINCE_HOURS=$SINCE_HOURS: $(wc -l < $W/changed.txt) changed -> $(wc -l < $W/nightly-targets.txt) affected targets" | tee -a gen_all.log
+  echo "$(wc -l < $W/changed.txt) changed -> $(wc -l < $W/nightly-targets.txt) affected targets" | tee -a gen_all.log
 fi
 if [ -n "${NIGHTLY_SHARD:-}" ]; then
   i=${NIGHTLY_SHARD%/*}; n=${NIGHTLY_SHARD#*/}

@@ -1,0 +1,209 @@
+# Test pull requests: build their heads against the other repo tips and test what they affect.
+# Pull request code is untrusted and runs in the `test` jobs. Those get no write-capable secrets and use no
+# GitHub Actions cache; the comment is posted from a separate job. Read the diff before dispatching.
+name: pr
+run-name: pr ${{ inputs.pulls }}
+on:
+  workflow_dispatch:
+    inputs:
+      pulls:
+        description: 'Pull request URLs (or owner/repo#N), space separated, one per repository'
+        required: true
+      scope:
+        description: 'downstream = changed packages and everything that depends on them; changed = changed packages only'
+        default: downstream
+        type: choice
+        options: [downstream, changed]
+      rmws:
+        description: 'Space-separated RMWs. Empty = rmw_fastrtps_cpp, plus the RMW whose repo has a PR'
+        default: ''
+      max_shards:
+        description: 'Maximum number of test shards (jobs) per RMW'
+        default: '8'
+      comment:
+        description: 'Post the result on the pull requests (needs the PR_COMMENT_TOKEN secret)'
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      urls: ${{ steps.select.outputs.urls }}
+      rmws: ${{ steps.plan.outputs.rmws }}
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MM_CACHE: ${{ github.workspace }}/.mm_cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.15.0
+      - id: select
+        env:
+          PULLS: ${{ inputs.pulls }}
+        run: |
+          set -f
+          python3 tools/pr_select.py --out pr $PULLS
+          echo "urls=$(python3 -c 'import json; print(" ".join(p["url"] for p in json.load(open("pr/pulls.json"))))')" >> "$GITHUB_OUTPUT"
+      - name: Generate registry and select targets
+        env:
+          PR_SCOPE: ${{ inputs.scope }}
+        run: |
+          ci/setup.sh
+          PR_DIR=pr SLIM_ROSDISTRO=1 GENERATE_ONLY=1 tools/run_nightly_master.sh
+          cp ros-central-registry/workspace/nightly-targets.txt pr/
+          if grep -qs '^ERROR' ros-central-registry/workspace/query.log; then touch pr/partial; fi
+      - id: plan
+        env:
+          MAX_SHARDS: ${{ inputs.max_shards }}
+          RMWS: ${{ inputs.rmws }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, math, os
+          n = len(open('pr/nightly-targets.txt').read().split())
+          per = 80 if os.path.getsize('pr/nightly-targets.txt') and '//...' not in open('pr/nightly-targets.txt').read() else 5
+          k = max(1, min(int(os.environ['MAX_SHARDS']), math.ceil(n / per)))
+          rmws = os.environ['RMWS'].split()
+          if not rmws:
+              own = {'ros2/rmw_cyclonedds': 'rmw_cyclonedds_cpp', 'ros2/rmw_zenoh': 'rmw_zenoh_cpp',
+                     'ros2/rmw_connextdds': 'rmw_connextdds'}
+              rmws = ['rmw_fastrtps_cpp'] + [own[p['repo']] for p in json.load(open('pr/pulls.json')) if p['repo'] in own]
+          allowed = {'rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp', 'rmw_zenoh_cpp', 'rmw_connextdds'}
+          assert set(rmws) <= allowed, f"unknown RMW in {rmws}"
+          inc = [{'shard': i, 'rmw': r, 'lint': r == rmws[0]} for r in rmws for i in range(k)]
+          print(f"count={n}\nshards={k}\nrmws={' '.join(rmws)}\nmatrix={json.dumps(inc)}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prepared
+          path: |
+            master-registry
+            pr
+            gen_all.log
+          retention-days: 7
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.15.0
+      - name: BuildBuddy (read-only)
+        env:
+          # a separate read-only key: the code under test can read ~/.bazelrc
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RO_API_KEY }}
+          BB_UPLOAD: '0'
+        run: ci/buildbuddy.sh
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Qt runtime libraries and virtual display
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          for i in 1 2 3; do
+            sudo -E timeout 240 apt-get -o DPkg::Lock::Timeout=60 update -qq && \
+            sudo -E timeout 240 apt-get -o DPkg::Lock::Timeout=60 install -y -qq libegl1 libgl1 libopengl0 libglx0 libx11-6 libxcb1 libxkbcommon0 libfontconfig1 libdbus-1-3 xvfb libgl1-mesa-dri && break
+            [ $i -lt 3 ] || exit 1
+            sleep $((i*15))
+          done
+          Xvfb :99 -screen 0 1280x1024x24 +extension GLX &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: prepared
+          path: prepared
+      - name: Test shard ${{ matrix.shard }}/${{ needs.prepare.outputs.shards }} (${{ matrix.rmw }})
+        env:
+          NIGHTLY_RMW: ${{ matrix.rmw }}
+          SLIM_ROSDISTRO: '1'
+        run: |
+          set -o pipefail
+          ci/setup.sh
+          mv prepared/master-registry .
+          SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/nightly-targets.txt \
+            NIGHTLY_SHARD=${{ matrix.shard }}/${{ needs.prepare.outputs.shards }} \
+            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=128 --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} 2>&1 | tee nightly.log || true
+      - name: Summarize
+        if: always()
+        run: python3 tools/summarize_nightly.py nightly.log --json summary-${{ matrix.rmw }}-${{ matrix.shard }}.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Collect per-case results
+        if: always()
+        run: python3 tools/collect_cases.py ros-central-registry/workspace/bazel-testlogs/. cases-${{ matrix.rmw }}-${{ matrix.shard }}.json failed-logs-${{ matrix.rmw }}-${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.rmw }}-${{ matrix.shard }}
+          path: |
+            nightly.log
+            summary-${{ matrix.rmw }}-${{ matrix.shard }}.json
+            cases-${{ matrix.rmw }}-${{ matrix.shard }}.json
+            failed-logs-${{ matrix.rmw }}-${{ matrix.shard }}
+            zenohd.log
+
+  report:
+    needs: [prepare, test]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RMWS: ${{ needs.prepare.outputs.rmws }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: prepared
+          path: prepared
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: results
+      - name: Fetch the latest nightly results
+        id: baseline
+        run: |
+          # newest scheduled nightly that got far enough to upload results
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w nightly.yml -b main -e schedule -s completed -L 15 --json databaseId -q '.[].databaseId'); do
+            patterns=(); for r in $RMWS; do patterns+=(-p "shard-$r-*"); done
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" "${patterns[@]}" -D baseline; then
+              echo "url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - name: Report
+        id: report
+        env:
+          BASELINE_URL: ${{ steps.baseline.outputs.url }}
+        run: |
+          rc=0
+          python3 tools/pr_report.py --results results --prepared prepared/pr --baseline baseline --rmws "$RMWS" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --baseline-url "$BASELINE_URL" > comment.md || rc=$?
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          [ -s comment.md ]
+      - name: Comment on the pull requests
+        if: inputs.comment
+        env:
+          GH_TOKEN: ${{ secrets.PR_COMMENT_TOKEN }}
+          URLS: ${{ needs.prepare.outputs.urls }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::PR_COMMENT_TOKEN is not set; the comment is in the run summary"; exit 1; }
+          for url in $URLS; do gh pr comment "$url" --body-file comment.md; done
+      - name: Result
+        run: exit ${{ steps.report.outputs.rc }}
