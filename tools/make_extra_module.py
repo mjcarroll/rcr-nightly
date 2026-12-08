@@ -18,6 +18,7 @@ import argparse, base64, hashlib, json, os, re, shutil, subprocess, sys, tempfil
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from add_lint import add_lint
+from master_fixups import retag_exclusive
 
 CACHE = Path(os.environ.get("MM_CACHE", os.path.expanduser("~/.cache/mm_cache"))); CACHE.mkdir(parents=True, exist_ok=True)
 HERE = Path(__file__).resolve().parent
@@ -72,6 +73,7 @@ def one(pkg, rcr, out, ws_text=""):
                                if not (m := re.match(r'bazel_dep\(name = "([^"]+)"', l)) or m.group(1) not in have)
     if not os.environ.get("NO_LINT"):    # same lint tests as the released packages get (upstream's ament_lint_auto set)
         text, _ = add_lint(pkg, mod / "overlay", root / spec["subdir"], text, ws_text)
+    retag_exclusive(mod / "overlay")
     ov = {str(p.relative_to(mod / "overlay")): sri(p) for p in sorted((mod / "overlay").rglob("*")) if p.is_file()}
     digest = hashlib.sha256(json.dumps([ov, sri(tgz), text], sort_keys=True).encode()).hexdigest()[:6]
     ver = f"0.0.0.master.{sha[:7]}.{digest}"

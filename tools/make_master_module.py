@@ -13,7 +13,7 @@ import argparse, base64, hashlib, json, os, re, shutil, subprocess, sys, tempfil
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from reconcile_overlay import reconcile_overlay, reconcile_deps
-from master_fixups import apply_fixups, apply_module_fixups
+from master_fixups import apply_fixups, apply_module_fixups, retag_exclusive
 from add_lint import add_lint, write_module as write_lint_module
 from rebase_patch import rebase_patch
 
@@ -127,6 +127,7 @@ def main():
             text, lints = add_lint(pkg, mod / "overlay", work, text, ws)
             rec["_lint"] = lints
         rec["_deps"] = deprep
+        retag_exclusive(mod / "overlay")
         for rel in ov:
             ov[rel] = sri(mod / "overlay" / rel)
         digest = hashlib.sha256(json.dumps([ov, applied, sri(tgz), text], sort_keys=True).encode()).hexdigest()[:6]

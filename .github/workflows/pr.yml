@@ -51,6 +51,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@0.15.0
+      # the nightly's source archives, keyed by URL (which contains the commit); never saved from here
+      - uses: actions/cache/restore@v4
+        with:
+          path: .mm_cache
+          key: mm-cache-${{ github.run_id }}
+          restore-keys: mm-cache-
       - id: select
         env:
           PULLS: ${{ inputs.pulls }}
@@ -68,7 +74,9 @@ jobs:
           if grep -qs '^ERROR' ros-central-registry/workspace/query.log; then touch pr/partial; fi
           expr=$(paste -sd+ pr/nightly-targets.txt | sed 's/+/ + /g')
           rc=0
-          (cd ros-central-registry/workspace && bazel query "attr(tags, \"\\b(local|no-remote|no-remote-exec|exclusive|external)\\b\", tests($expr))" --config=ci --keep_going) > local-tagged.txt || rc=$?
+          # whole tags only: a \b match would also catch exclusive-if-local, which runs remotely
+          query="attr(tags, '(\\[| )(local|no-remote|no-remote-exec|exclusive|external)(,|\\])', tests($expr))"
+          (cd ros-central-registry/workspace && bazel query "$query" --config=ci --keep_going) > local-tagged.txt || rc=$?
           [ $rc -eq 0 ] || [ $rc -eq 3 ] || exit $rc
           python3 tools/pr_split.py pr/nightly-targets.txt local-tagged.txt pr/remote-targets.txt pr/local-targets.txt
       - id: plan

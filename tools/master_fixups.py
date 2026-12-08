@@ -328,3 +328,13 @@ def apply_fixups(pkg, overlay_dir):
         else:
             missed.append(rel)
     return applied, missed
+
+
+def retag_exclusive(overlay):
+    """`exclusive` keeps a test off remote executors; `exclusive-if-local` is the same when run locally, and
+    remotely each test has an executor to itself."""
+    for f in overlay.rglob("*"):
+        if f.is_file() and (f.name.startswith("BUILD") or f.suffix == ".bzl"):
+            text = f.read_text()
+            if '"exclusive"' in text:
+                f.write_text(text.replace('"exclusive"', '"exclusive-if-local"'))
