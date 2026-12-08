@@ -45,7 +45,8 @@ here once merged. Currently: ros/class_loader#253, ros2/rclpy#1778.
   Builds each PR head with the other repos at their tips, tests the changed packages and everything
   downstream (`-f scope=changed` for the changed packages only), and reports failures the latest nightly
   does not have. The PR must target the branch the nightly builds. Secrets: `PR_COMMENT_TOKEN` (can comment
-  on the target repos) and optionally `BUILDBUDDY_RO_API_KEY` (a **read-only** BuildBuddy key).
+  on the target repos), `BUILDBUDDY_PR_API_KEY` (remote execution; not the nightly's key) and
+  `BUILDBUDDY_RO_API_KEY` (a **read-only** key, for jobs that run PR code on the runner).
   The run executes the PR's code, so read the diff before dispatching it.
 - **flake-hunt** (manual): give it targets and `runs_per_test`; it reports pass/flake/timeout counts.
 

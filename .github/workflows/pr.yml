@@ -127,8 +127,7 @@ jobs:
         env:
           # Local runs get a read-only key, since the code under test can read ~/.bazelrc. Remote execution needs a
           # key that can execute; the code under test then runs on executors that never see it.
-          # TRIAL: drop the BUILDBUDDY_API_KEY fallback before merging, so PR runs only use their own key.
-          BUILDBUDDY_API_KEY: ${{ matrix.rbe && (secrets.BUILDBUDDY_PR_API_KEY || secrets.BUILDBUDDY_API_KEY) || secrets.BUILDBUDDY_RO_API_KEY }}
+          BUILDBUDDY_API_KEY: ${{ matrix.rbe && secrets.BUILDBUDDY_PR_API_KEY || secrets.BUILDBUDDY_RO_API_KEY }}
           BB_UPLOAD: '0'
           BB_RBE: ${{ matrix.rbe && '1' || '0' }}
         run: ci/buildbuddy.sh
