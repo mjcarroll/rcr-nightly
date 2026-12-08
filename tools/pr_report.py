@@ -66,11 +66,12 @@ def main():
     results = load(a.results)
     baseline = load(a.baseline) if a.baseline else {}
 
-    new, old, missing, flaky, lines = [], [], [], [], []
+    new, old, missing, flaky, lines, skipped_targets = [], [], [], [], [], set()
     for rmw in a.rmws.split():
         res = results.get(rmw, {})
         counts = collections.Counter(res.values())
         lines.append(f"- {rmw}: " + (", ".join(f"{v} {k.lower()}" for k, v in sorted(counts.items())) or "**no results**"))
+        skipped_targets |= {t for t, s in res.items() if s == "SKIPPED"}
         for t, s in sorted(res.items()):
             row = f"`{t}` {s} ({rmw})"
             if s == "FLAKY":
@@ -96,6 +97,12 @@ def main():
     if (prepared / "partial").exists():
         out.append("Some build files did not load during target selection, so downstream targets may be missing.")
     out += [""] + lines
+    if skipped_targets:
+        tracing = sum("trace" in t.split("//")[0] for t in skipped_targets)
+        why = [f"{tracing} are tracing tests, which PR runs do not enable"] if tracing else []
+        if len(skipped_targets) > tracing:
+            why.append(f"{len(skipped_targets) - tracing} are incompatible with this configuration")
+        out.append(f"\nSkipped targets: {'; '.join(why)}.")
     out += section("New failures", new)
     out += section("No result (usually a build or analysis error)", missing)
     out += section("Failing, but also failing in the nightly", old)

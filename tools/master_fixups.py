@@ -6,6 +6,8 @@ candidate: the goal is for this table to shrink to nothing.
 from pathlib import Path
 
 FIXUPS = {
+    # the (manual) benchmarks name a library target that does not exist, which fails queries over the whole package
+    "rcl_yaml_param_parser": [("test/BUILD.bazel", '"//:rcl_yaml_param_parser_",', '"//:rcl_yaml_param_parser_library",')],
     # The RCR carries a patch to the Python generator's output mapping so outputs have flat names.
     # Declaring upstream's own output names in the aspect makes that patch unnecessary (release too),
     # and also covers the new *_impl.hpp output master added.
@@ -53,6 +55,11 @@ FIXUPS = {
     # this target does not depend on (the overlay bundled the file into it).
     "rosidl_generator_py": [
         ("test/BUILD.bazel", '        "test_cli_extension.py",\n        "test_convert_round_trip.py",\n', '        "test_cli_extension.py",\n'),
+        # ros2/rosidl_python#282: the test interfaces are their own package (tools/extra_modules), moved to test/interfaces
+        ("BUILD.bazel", 'py_ros_library(\n    name = "test_msgs_py",\n    deps = [\n        "//msg:Arrays",\n        "//msg:BasicTypes",\n        "//msg:BoundedPlainSequences",\n        "//msg:BoundedSequences",\n        "//msg:BuiltinTypeSequencesIdl",\n        "//msg:Constants",\n        "//msg:Defaults",\n        "//msg:Empty",\n        "//msg:MultiNested",\n        "//msg:Nested",\n        "//msg:Property",\n        "//msg:StringArrays",\n        "//msg:Strings",\n        "//msg:UnboundedSequences",\n        "//msg:WStrings",\n    ],\n)\n',
+         'alias(\n    name = "test_msgs_py",\n    actual = "@rosidl_generator_py_test_msgs//:test_msgs_py",\n)\n'),
+        ("BUILD.bazel", 'load(":defs.bzl", "py_ros_library")\n', ''),
+        ("test/BUILD.bazel", '"//msg:StringArrays.msg",', '"interfaces/msg/StringArrays.msg",'),
     ],
     # cli.py imports argcomplete, which mypy must be able to resolve; the lint targets only depend on @ament_<linter>.
     "ament_index_python": [
@@ -288,6 +295,7 @@ FIXUPS = {
 
 # MODULE.bazel edits: (old module dep to drop, new module deps to add), versions come from the workspace pins.
 MODULE_FIXUPS = {
+    "rosidl_generator_py": ([], ["rosidl_generator_py_test_msgs"]),
     # its BUILD.bazel is replaced (overlay_replacements), so reconcile_deps does not see what to add
     "rmw_connextdds": (["rmw_connextdds_common"],
                        ["rcpputils", "rcutils", "rmw", "rmw_dds_common", "rmw_security_common", "rosidl_runtime_c",
@@ -313,7 +321,9 @@ def apply_module_fixups(pkg, text, ws_text):
         if re.search(rf'bazel_dep\(name = "{a}"', text):
             continue
         m = re.search(rf'bazel_dep\(name = "{a}", version = "([^"]+)"\)', ws_text)
-        if m:
+        if not m and (Path(__file__).resolve().parent / "extra_modules" / a).is_dir():
+            text = text.rstrip("\n") + f'\nbazel_dep(name = "{a}", version = "0.0.0")\n'
+        elif m:
             text = text.rstrip("\n") + f'\nbazel_dep(name = "{a}", version = "{m.group(1)}")\n'
     return text
 

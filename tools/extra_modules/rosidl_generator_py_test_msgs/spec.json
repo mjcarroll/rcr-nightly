@@ -1,0 +1,2 @@
+{"repo": "ros2/rosidl_python", "ref": "rolling", "subdir": "rosidl_generator_py/test/interfaces",
+ "template": "rosidl_generator_py"}

@@ -1,0 +1,2 @@
+bazel_dep(name = "rosidl_core_generators", version = "0.4.3-3.rcr.5")
+bazel_dep(name = "rosidl_generator_py", version = "0.27.2-3.rcr.4")
