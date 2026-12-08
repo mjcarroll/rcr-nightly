@@ -161,7 +161,7 @@ jobs:
           mv prepared/master-registry .
           SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/${{ matrix.targets }} \
             NIGHTLY_SHARD=${{ matrix.shard == 100 && '0' || matrix.shard }}/${{ matrix.shards }} \
-            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=${{ matrix.rbe && '80' || '128' }} --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} ${{ matrix.rbe && '--spawn_strategy=remote' || '' }} 2>&1 | tee nightly.log || true
+            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --skip_incompatible_explicit_targets --jobs=${{ matrix.rbe && '80' || '128' }} --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} ${{ matrix.rbe && '--spawn_strategy=remote' || '' }} 2>&1 | tee nightly.log || true
       - name: Summarize
         if: always()
         run: python3 tools/summarize_nightly.py nightly.log --json summary-${{ matrix.rmw }}-${{ matrix.shard }}.json | tee -a "$GITHUB_STEP_SUMMARY"
