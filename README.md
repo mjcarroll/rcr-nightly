@@ -29,7 +29,7 @@ recreated on every run.
 | BCR version bumps | `tools/bcr_bumps.json` | deps master needs newer than BCR |
 
 Source patches that are also proposed upstream should say so in the patch header and be dropped
-here once merged. Currently: ros/class_loader#253, ros2/rclpy#1778.
+here once merged.
 
 ## Workflows
 
