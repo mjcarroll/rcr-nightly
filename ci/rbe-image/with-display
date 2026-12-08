@@ -1,0 +1,18 @@
+#!/bin/sh
+# Bazel --run_under wrapper: gives rviz tests a private X server on machines that have none (the
+# BuildBuddy executors). Passes everything else through, including on the runner, which has Xvfb on :99.
+case "${TEST_TARGET:-}" in
+  *rviz*) [ -e /tmp/.X11-unix/X99 ] || need_x=1 ;;
+esac
+[ -n "${need_x:-}" ] || exec "$@"
+num=$(mktemp)
+Xvfb -displayfd 3 -screen 0 1280x1024x24 +extension GLX -nolisten tcp 3>"$num" >/dev/null 2>&1 &
+xvfb=$!
+trap 'kill $xvfb 2>/dev/null; rm -f "$num"' EXIT
+n=0
+while [ ! -s "$num" ]; do
+  n=$((n + 1))
+  if [ $n -gt 100 ] || ! kill -0 $xvfb 2>/dev/null; then echo "with-display: Xvfb did not start" >&2; exit 1; fi
+  sleep 0.1
+done
+DISPLAY=:$(cat "$num") "$@"

@@ -1,6 +1,8 @@
 # Test pull requests: build their heads against the other repo tips and test what they affect.
 # Pull request code is untrusted and runs in the `test` jobs. Those get no write-capable secrets and use no
 # GitHub Actions cache; the comment is posted from a separate job. Read the diff before dispatching.
+# With rbe, builds and tests run on BuildBuddy executors, which do not receive the API key. rmw_zenoh_cpp (its
+# router runs on the runner) and rmw_connextdds stay local, with the read-only key.
 name: pr
 run-name: pr ${{ inputs.pulls }}
 on:
@@ -20,6 +22,10 @@ on:
       max_shards:
         description: 'Maximum number of test shards (jobs) per RMW'
         default: '8'
+      rbe:
+        description: 'Build and test on BuildBuddy remote executors (fastrtps and cyclonedds only)'
+        default: true
+        type: boolean
       comment:
         description: 'Post the result on the pull requests (needs the PR_COMMENT_TOKEN secret)'
         default: true
@@ -36,7 +42,6 @@ jobs:
       urls: ${{ steps.select.outputs.urls }}
       rmws: ${{ steps.plan.outputs.rmws }}
       count: ${{ steps.plan.outputs.count }}
-      shards: ${{ steps.plan.outputs.shards }}
       matrix: ${{ steps.plan.outputs.matrix }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -61,9 +66,15 @@ jobs:
           PR_DIR=pr SLIM_ROSDISTRO=1 GENERATE_ONLY=1 tools/run_nightly_master.sh
           cp ros-central-registry/workspace/nightly-targets.txt pr/
           if grep -qs '^ERROR' ros-central-registry/workspace/query.log; then touch pr/partial; fi
+          expr=$(paste -sd+ pr/nightly-targets.txt | sed 's/+/ + /g')
+          rc=0
+          (cd ros-central-registry/workspace && bazel query "attr(tags, \"\\b(local|no-remote|no-remote-exec|exclusive|external)\\b\", tests($expr))" --config=ci --keep_going) > local-tagged.txt || rc=$?
+          [ $rc -eq 0 ] || [ $rc -eq 3 ] || exit $rc
+          python3 tools/pr_split.py pr/nightly-targets.txt local-tagged.txt pr/remote-targets.txt pr/local-targets.txt
       - id: plan
         env:
           MAX_SHARDS: ${{ inputs.max_shards }}
+          RBE: ${{ inputs.rbe }}
           RMWS: ${{ inputs.rmws }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -78,8 +89,17 @@ jobs:
               rmws = ['rmw_fastrtps_cpp'] + [own[p['repo']] for p in json.load(open('pr/pulls.json')) if p['repo'] in own]
           allowed = {'rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp', 'rmw_zenoh_cpp', 'rmw_connextdds'}
           assert set(rmws) <= allowed, f"unknown RMW in {rmws}"
-          inc = [{'shard': i, 'rmw': r, 'lint': r == rmws[0]} for r in rmws for i in range(k)]
-          print(f"count={n}\nshards={k}\nrmws={' '.join(rmws)}\nmatrix={json.dumps(inc)}")
+          inc = []
+          for r in rmws:
+              rbe = os.environ['RBE'] == 'true' and r in ('rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp')
+              base = {'rmw': r, 'lint': r == rmws[0]}
+              if rbe:   # one job: the executors parallelize by themselves; plus one for what cannot run remotely
+                  inc.append({**base, 'shard': 0, 'shards': 1, 'rbe': True, 'targets': 'remote-targets.txt'})
+                  if os.path.getsize('pr/local-targets.txt'):
+                      inc.append({**base, 'shard': 100, 'shards': 1, 'rbe': False, 'targets': 'local-targets.txt'})
+              else:
+                  inc += [{**base, 'shard': i, 'shards': k, 'rbe': False, 'targets': 'nightly-targets.txt'} for i in range(k)]
+          print(f"count={n}\nrmws={' '.join(rmws)}\nmatrix={json.dumps(inc)}")
           PY
       - uses: actions/upload-artifact@v4
         with:
@@ -103,11 +123,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@0.15.0
-      - name: BuildBuddy (read-only)
+      - name: BuildBuddy
         env:
-          # a separate read-only key: the code under test can read ~/.bazelrc
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RO_API_KEY }}
+          # Local runs get a read-only key, since the code under test can read ~/.bazelrc. Remote execution needs a
+          # key that can execute; the code under test then runs on executors that never see it.
+          # TRIAL: drop the BUILDBUDDY_API_KEY fallback before merging, so PR runs only use their own key.
+          BUILDBUDDY_API_KEY: ${{ matrix.rbe && (secrets.BUILDBUDDY_PR_API_KEY || secrets.BUILDBUDDY_API_KEY) || secrets.BUILDBUDDY_RO_API_KEY }}
           BB_UPLOAD: '0'
+          BB_RBE: ${{ matrix.rbe && '1' || '0' }}
         run: ci/buildbuddy.sh
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -128,17 +151,18 @@ jobs:
         with:
           name: prepared
           path: prepared
-      - name: Test shard ${{ matrix.shard }}/${{ needs.prepare.outputs.shards }} (${{ matrix.rmw }})
+      - name: Test shard ${{ matrix.shard }}/${{ matrix.shards }} (${{ matrix.rmw }})
         env:
           NIGHTLY_RMW: ${{ matrix.rmw }}
           SLIM_ROSDISTRO: '1'
+          BB_RBE: ${{ matrix.rbe && '1' || '0' }}
         run: |
           set -o pipefail
           ci/setup.sh
           mv prepared/master-registry .
-          SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/nightly-targets.txt \
-            NIGHTLY_SHARD=${{ matrix.shard }}/${{ needs.prepare.outputs.shards }} \
-            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=128 --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} 2>&1 | tee nightly.log || true
+          SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/${{ matrix.targets }} \
+            NIGHTLY_SHARD=${{ matrix.shard == 100 && '0' || matrix.shard }}/${{ matrix.shards }} \
+            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --jobs=${{ matrix.rbe && '80' || '128' }} --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} ${{ matrix.rbe && '--spawn_strategy=remote' || '' }} 2>&1 | tee nightly.log || true
       - name: Summarize
         if: always()
         run: python3 tools/summarize_nightly.py nightly.log --json summary-${{ matrix.rmw }}-${{ matrix.shard }}.json | tee -a "$GITHUB_STEP_SUMMARY"
