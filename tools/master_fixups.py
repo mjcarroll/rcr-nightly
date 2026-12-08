@@ -200,6 +200,9 @@ FIXUPS = {
     ],
     # upstream added test/xml_parsing_test.cpp (ros/pluginlib#317); the reconciler puts it in the plugin library.
     "pluginlib": [
+        # the test_pluginlib fixture package needs its own manifest: getClassPackage reads the name from it
+        ("BUILD.bazel", '    export_name = "test_pluginlib",\n    libraries = ["//test:test_plugins"],\n    package_xml = "package.xml",\n',
+         '    export_name = "test_pluginlib",\n    libraries = ["//test:test_plugins"],\n    package_xml = "//test:test_package.xml",\n'),
         ('test/BUILD.bazel', '        "xml_parsing_test.cpp",\n', ''),
         ('test/BUILD.bazel', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n])', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n    "xml_parsing_test.cpp",\n])'),
         ('test/BUILD.bazel', '    "unique_ptr_test",\n]]', '    "unique_ptr_test",\n    "xml_parsing_test",\n]]'),
@@ -290,6 +293,13 @@ FIXUPS = {
         ("test/BUILD.bazel", '        "rcl/test_logging_rosout_cleanup_error.cpp",\n', ''),
         ("test/BUILD.bazel", '    "test_logging_rosout",\n',
          '    "test_logging_rosout",\n    "test_logging_rosout_cleanup_error",\n'),
+        # it loads the real functions from these libraries by name (CMakeLists sets the same two definitions).
+        # The nightly selects the RMW at run time, hence the _dynamic library.
+        ("test/BUILD.bazel", '    local_defines = ros_local_defines() + ["RMW_TIMESTAMPS_SUPPORTED=1"],\n',
+         '    local_defines = ros_local_defines() + ["RMW_TIMESTAMPS_SUPPORTED=1"] + ([\n'
+         '        \'RMW_LIBRARY_NAME=\\\\"rmw_implementation_dynamic\\\\"\',\n'
+         '        \'RCL_LOGGING_IMPL_NAME=\\\\"rcl_logging_spdlog\\\\"\',\n'
+         '    ] if test == "test_logging_rosout_cleanup_error" else []),\n'),
     ],
 }
 

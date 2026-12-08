@@ -128,6 +128,9 @@ jobs:
           BB_UPLOAD: '0'
           BB_RBE: ${{ matrix.rbe && '1' || '0' }}
         run: ci/buildbuddy.sh
+      - name: Larger socket receive buffer
+        # rmw_cyclonedds_cpp warns below this, and tests that compare a command's output then fail
+        run: sudo sysctl -w net.core.rmem_max=8388608
       - name: Free disk space
         if: ${{ !matrix.rbe }}
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
