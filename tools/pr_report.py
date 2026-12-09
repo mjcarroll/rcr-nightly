@@ -99,7 +99,7 @@ def main():
     out += [""] + lines
     if skipped_targets:
         tracing = sum("trace" in t.split("//")[0] for t in skipped_targets)
-        why = [f"{tracing} are tracing tests, which PR runs do not enable"] if tracing else []
+        why = [f"{tracing} are tracing tests, which only run with rmw_fastrtps_cpp"] if tracing else []
         if len(skipped_targets) > tracing:
             why.append(f"{len(skipped_targets) - tracing} are incompatible with this configuration")
         out.append(f"\nSkipped targets: {'; '.join(why)}.")

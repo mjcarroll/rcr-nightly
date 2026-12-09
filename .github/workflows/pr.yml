@@ -79,7 +79,7 @@ jobs:
           RMWS: ${{ inputs.rmws }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, math, os
+          import json, math, os, re
           n = len(open('pr/nightly-targets.txt').read().split())
           per = 80 if os.path.getsize('pr/nightly-targets.txt') and '//...' not in open('pr/nightly-targets.txt').read() else 5
           k = max(1, min(int(os.environ['MAX_SHARDS']), math.ceil(n / per)))
@@ -95,7 +95,14 @@ jobs:
               rbe = os.environ['RBE'] == 'true' and r in ('rmw_fastrtps_cpp', 'rmw_cyclonedds_cpp')
               base = {'rmw': r, 'lint': r == rmws[0]}
               shards = 1 if rbe else k   # remote executors parallelize by themselves
-              inc += [{**base, 'shard': i, 'shards': shards, 'rbe': rbe} for i in range(shards)]
+              inc += [{**base, 'shard': i, 'shards': shards, 'rbe': rbe, 'tracing': False} for i in range(shards)]
+          # The tracing tests are skipped without tracepoints: as in the nightly, run them in an extra job, for one RMW.
+          # It is local, since the executor image has no LTTng.
+          traced = r'^@@?(ros2trace|(test_)?tracetools(_launch|_read|_test|_trace)?)\+?//'
+          selected = [t for t in open('pr/nightly-targets.txt').read().split() if re.match(traced, t)]
+          if selected and 'rmw_fastrtps_cpp' in rmws:
+              open('pr/tracing-targets.txt', 'w').write('\n'.join(selected) + '\n')
+              inc.append({'rmw': 'rmw_fastrtps_cpp', 'lint': False, 'shard': 100, 'shards': 1, 'rbe': False, 'tracing': True})
           print(f"count={n}\nrmws={' '.join(rmws)}\nmatrix={json.dumps(inc)}")
           PY
       - uses: actions/upload-artifact@v4
@@ -148,6 +155,18 @@ jobs:
           done
           Xvfb :99 -screen 0 1280x1024x24 +extension GLX &
           echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: LTTng
+        if: ${{ matrix.tracing }}
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          for i in 1 2 3; do
+            sudo -E timeout 240 apt-get -o DPkg::Lock::Timeout=60 update -qq && \
+            sudo -E timeout 240 apt-get -o DPkg::Lock::Timeout=60 install -y -qq lttng-tools liblttng-ust-dev && exit 0
+            sleep $((i*15))
+          done
+          exit 1
       - uses: actions/download-artifact@v4
         with:
           name: prepared
@@ -161,9 +180,9 @@ jobs:
           set -o pipefail
           ci/setup.sh
           mv prepared/master-registry .
-          SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/nightly-targets.txt \
-            NIGHTLY_SHARD=${{ matrix.shard }}/${{ matrix.shards }} \
-            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --skip_incompatible_explicit_targets --jobs=${{ matrix.rbe && '80' || '128' }} --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} ${{ matrix.rbe && '--spawn_strategy=remote' || '' }} 2>&1 | tee nightly.log || true
+          SKIP_GENERATE=1 NIGHTLY_TARGETS=prepared/pr/${{ matrix.tracing && 'tracing' || 'nightly' }}-targets.txt \
+            NIGHTLY_SHARD=${{ !matrix.tracing && format('{0}/{1}', matrix.shard, matrix.shards) || '' }} \
+            tools/run_nightly_master.sh --test_output=errors --nocache_test_results --skip_incompatible_explicit_targets --jobs=${{ matrix.rbe && '80' || '128' }} --test_env=RMW_IMPLEMENTATION=${{ matrix.rmw }} --test_env=DISPLAY=:99 ${{ !matrix.lint && '--test_tag_filters=-lint' || '' }} ${{ matrix.rbe && '--spawn_strategy=remote' || '' }} ${{ matrix.tracing && '--@rosdistro//:enable_tracing' || '' }} 2>&1 | tee nightly.log || true
       - name: Summarize
         if: always()
         run: python3 tools/summarize_nightly.py nightly.log --json summary-${{ matrix.rmw }}-${{ matrix.shard }}.json | tee -a "$GITHUB_STEP_SUMMARY"

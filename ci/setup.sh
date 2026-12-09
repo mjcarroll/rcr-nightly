@@ -39,3 +39,8 @@ if "master-registry" not in s:
     s = s.replace(old, line + old.replace("common ", "", 1), 1)
     open(p, "w").write(s)
 PY
+
+# rewrite dead download URLs
+echo "common --downloader_config=$PWD/ci/downloader.cfg" > ros-central-registry/workspace/.bazelrc.downloader
+grep -q bazelrc.downloader ros-central-registry/workspace/.bazelrc ||
+  echo "try-import %workspace%/.bazelrc.downloader" >> ros-central-registry/workspace/.bazelrc
