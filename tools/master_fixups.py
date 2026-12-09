@@ -20,6 +20,11 @@ FIXUPS = {
         '            "detail/{}__rosidl_typesupport_fastrtps_c_impl.hpp",\n'
         '        ],\n'
         '        templates_srcs = ["detail/{}__type_support_c.cpp"],',
+    ), (
+        # test_wchar.py renders the templates from resource/ next to the test
+        "test/BUILD.bazel",
+        '        "//test/msg:Test.msg",\n',
+        '        "//test/msg:Test.msg",\n        "//:interface_templates",\n',
     )],
     "rosidl_typesupport_fastrtps_cpp": [(
         "aspects.bzl",
@@ -30,6 +35,11 @@ FIXUPS = {
         '            "detail/{}__rosidl_typesupport_fastrtps_cpp_impl.hpp",\n'
         '        ],\n'
         '        templates_srcs = ["detail/dds_fastrtps/{}__type_support.cpp"],',
+    ), (
+        # test_wchar.py renders the templates from resource/ next to the test
+        "test/BUILD.bazel",
+        '        "//test/msg:Test.msg",\n',
+        '        "//test/msg:Test.msg",\n        "//:interface_templates",\n',
     )],
     # ros2cli imports colorama (ros2cli.color) but the overlay doesn't depend on it, although it is in the
     # pip lock: `ros2 ...` and everything that drives it (sros2, ros2topic, ros2pkg, ...) fails to import.
