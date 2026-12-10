@@ -39,10 +39,10 @@ def configured_launch_test(name, template, substitutions, exes = [], files = [],
     ]) + " -e \"s|\\.txt'|'|g\" $(location {}) > $@".format(template)
     native.genrule(
         name = name + "_configure",
-        srcs = [template] + files,
+        # srcs, not tools: only the paths are needed, and an exec-configuration build of the executables fails analysis
+        srcs = [template] + files + [e for e in exes if e not in files],
         outs = [name + "_launch.py"],
         cmd = cmd,
-        tools = exes,
     )
     launch_ros_test(
         name = name,
