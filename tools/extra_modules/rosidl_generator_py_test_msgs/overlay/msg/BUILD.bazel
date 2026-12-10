@@ -20,6 +20,7 @@ exports_files([
     "BuiltinTypeSequencesIdl.idl",
     "Property.msg",
     "StringArrays.msg",
+    "WChars.idl",
 ])
 
 ros_interface(
@@ -35,6 +36,11 @@ ros_interface(
 ros_interface(
     name = "StringArrays",
     src = "StringArrays.msg",
+)
+
+ros_interface(
+    name = "WChars",
+    src = "WChars.idl",
 )
 
 [
