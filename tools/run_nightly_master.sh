@@ -51,12 +51,11 @@ if [ -n "${SLIM_ROSDISTRO:-}" ]; then
   RDP="$RDP, \"//:rosdistro_slim.patch\""
 fi
 echo "single_version_override(module_name = \"rosdistro\", version = \"$RD\", patches = [$RDP], patch_strip = 1)" >> $W/MODULE.bazel
-# foonathan_memory runs a freshly built tool in a genrule but lists it in srcs, not tools: under remote execution
-# its shared libraries (libc++) are then missing from the action
-if [ "${BB_RBE:-0}" = "1" ]; then
-  cp tools/bcr_patches/foonathan_memory_genrule_tools.patch $W/foonathan_memory_genrule_tools.patch
-  echo 'single_version_override(module_name = "foonathan_memory", version = "0.7.3.bcr.2", patches = ["//:foonathan_memory_genrule_tools.patch"], patch_strip = 1)' >> $W/MODULE.bazel
-fi
+# foonathan_memory runs a freshly built tool in a genrule but lists it in srcs, not tools: its shared libraries
+# (libc++) are then not inputs of the action, which fails under remote execution or when the remote cache
+# left them undownloaded
+cp tools/bcr_patches/foonathan_memory_genrule_tools.patch $W/foonathan_memory_genrule_tools.patch
+echo 'single_version_override(module_name = "foonathan_memory", version = "0.7.3.bcr.2", patches = ["//:foonathan_memory_genrule_tools.patch"], patch_strip = 1)' >> $W/MODULE.bazel
 # the released-package patterns, plus the extra (unreleased) test modules
 tr ' ' '\n' < pkgs_ros2_repos.txt | sed '/^$/d; s|^|@|; s|$|//...|' | LC_ALL=C sort > $W/nightly-targets.txt
 for m in $(ls tools/extra_modules); do echo "@$m//..." >> $W/nightly-targets.txt; done
