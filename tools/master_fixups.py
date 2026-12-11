@@ -98,7 +98,13 @@ FIXUPS = {
     ],
     # Test files removed upstream on master (the overlays list them explicitly).
     "rcpputils": [("test/BUILD.bazel", '    "test_endian",\n', '')],
-    "ament_index_cpp": [("test/BUILD.bazel", '    "utest_deprecated",\n', '')],
+    "ament_index_cpp": [
+        ("test/BUILD.bazel", '    "utest_deprecated",\n', ''),
+        # ament/ament_index#128: the fixture directory comes from a define instead of __FILE__. Same place the
+        # old __FILE__ resolved to: the test's runfiles, relative to the working directory.
+        ("test/BUILD.bazel", '    local_defines = ros_local_defines(),\n',
+         '    local_defines = ros_local_defines() + [\'AMENT_INDEX_CPP_TEST_DIR=\\\\"../ament_index_cpp+/test\\\\"\'],\n'),
+    ],
     # chdir() needs <unistd.h>; libc++ no longer provides it transitively.
     "libyaml_vendor": [(
         "BUILD.bazel",
