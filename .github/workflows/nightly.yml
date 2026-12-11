@@ -37,6 +37,10 @@ jobs:
         with:
           bazelisk-cache: true
           repository-cache: true
+      - name: BuildBuddy
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: ci/buildbuddy.sh
       # Source tarballs are keyed by commit SHA, so only repos that changed since the last run download.
       - uses: actions/cache@v4
         with:

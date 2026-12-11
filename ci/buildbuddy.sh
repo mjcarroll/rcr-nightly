@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Point Bazel at BuildBuddy (remote cache + build/test results UI) when BUILDBUDDY_API_KEY is set.
+# Repository downloads also go through BuildBuddy, so a GitHub outage does not fail a run for files it
+# already has. A read-only key cannot add missing files; Bazel then downloads them itself.
 # Writes ~/.bazelrc, which is read after the workspace .bazelrc, so it overrides the RCR default
 # read-only cache (storage.googleapis.com/intrinsic-opensource-buildcache). Without the key this
 # is a no-op and Bazel keeps the defaults.
@@ -12,6 +14,8 @@ echo "::add-mask::$BUILDBUDDY_API_KEY"
 upload=true; [ "${BB_UPLOAD:-1}" = "1" ] || upload=false
 cat > "$HOME/.bazelrc" <<RC
 common --remote_cache=grpcs://remote.buildbuddy.io
+common --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+common --experimental_remote_downloader_local_fallback
 common --remote_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY
 common --remote_upload_local_results=$upload
 common --remote_timeout=600
