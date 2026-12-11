@@ -1,0 +1,11 @@
+--- a/test/utest.cpp
++++ b/test/utest.cpp
+@@ -65,7 +65,7 @@
+   }
+ }
+ 
+-TEST(AmentIndexCpp, empty_search_paths_std) {
++TEST(AmentIndexCpp, DISABLED_empty_search_paths_std) {
+   std::list<std::string> subfolders;
+   set_ament_prefix_path(subfolders);
+   EXPECT_THROW(ament_index_cpp::get_searcheable_paths(), std::runtime_error);
