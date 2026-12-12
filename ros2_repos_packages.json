@@ -498,11 +498,6 @@
     "name": "image_transport_py",
     "path": "image_transport_py",
     "in_rcr": true
-   },
-   {
-    "name": "polled_camera",
-    "path": "polled_camera",
-    "in_rcr": false
    }
   ]
  },
@@ -1634,22 +1629,6 @@
    }
   ]
  },
- "ros2/realtime_support": {
-  "ref": "rolling",
-  "status": "ok",
-  "packages": [
-   {
-    "name": "rttest",
-    "path": "rttest",
-    "in_rcr": true
-   },
-   {
-    "name": "tlsf_cpp",
-    "path": "tlsf_cpp",
-    "in_rcr": true
-   }
-  ]
- },
  "ros2/resource_retriever_service": {
   "ref": "rolling",
   "status": "ok",
@@ -1831,6 +1810,11 @@
     "name": "tracetools_launch",
     "path": "tracetools_launch",
     "in_rcr": true
+   },
+   {
+    "name": "tracetools_launch_examples",
+    "path": "tracetools_launch_examples",
+    "in_rcr": false
    },
    {
     "name": "tracetools_read",
@@ -2414,17 +2398,6 @@
    {
     "name": "test_interface_files",
     "path": "",
-    "in_rcr": true
-   }
-  ]
- },
- "ros2/tlsf": {
-  "ref": "rolling",
-  "status": "ok",
-  "packages": [
-   {
-    "name": "tlsf",
-    "path": "tlsf",
     "in_rcr": true
    }
   ]

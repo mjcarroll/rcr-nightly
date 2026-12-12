@@ -9,3 +9,4 @@ __pycache__/
 
 bazel-remote-grpc.log
 execution_log.binpb.zst
+uncovered.txt

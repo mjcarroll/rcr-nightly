@@ -50,6 +50,8 @@ jobs:
       - name: Generate master registry and select targets
         run: |
           ci/setup.sh
+          # follow ros2.repos on ros2/ros2 rolling (keeps the committed lists if that fails)
+          tools/refresh_inventory.sh | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$SINCE_HOURS" = "0" ] && unset SINCE_HOURS
           GENERATE_ONLY=1 tools/run_nightly_master.sh
       # Loading + analysis of every selected target (no actions run): a registry that does not load or analyse
