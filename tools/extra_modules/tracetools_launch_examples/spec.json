@@ -1,0 +1,2 @@
+{"repo": "ros2/ros2_tracing", "ref": "rolling", "subdir": "tracetools_launch_examples",
+ "template": "examples_rclcpp_minimal_publisher"}
