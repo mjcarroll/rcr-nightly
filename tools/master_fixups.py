@@ -316,6 +316,25 @@ FIXUPS = {
     ],
 }
 
+# New upstream tests the reconciler adds to every test library's srcs (2026-12-14).
+# ros2/rviz#1870: display tests (Qt Test, QT_SCALE_FACTOR); upstream skips them without a display and the
+# nightly does not run display tests, so keep them out of the fixture libraries.
+FIXUPS.setdefault("rviz_common", []).append(("test/BUILD.bazel", '        "viewport_mouse_event_test.cpp",\n', ''))
+FIXUPS.setdefault("rviz_rendering", []).append(
+    ("test/BUILD.bazel", '        "rviz_rendering/render_window_scaling_test.cpp",\n', ''))
+FIXUPS.setdefault("rviz_default_plugins", []).append(
+    ("test/BUILD.bazel", '        "rviz_default_plugins/viewport_coordinate_conversion_test.cpp",\n', ''))
+# ros-visualization/interactive_markers#131: test_tools is its own gtest (interactive_markers, geometry_msgs,
+# visualization_msgs), not part of the fixtures library.
+FIXUPS.setdefault("interactive_markers", []).extend([
+    ("test/BUILD.bazel", '        "interactive_markers/test_tools.cpp",\n', ''),
+    ("test/BUILD.bazel", 'cc_test(\n    name = "test_interactive_marker_server",',
+     'cc_test(\n    name = "test_tools",\n    srcs = ["interactive_markers/test_tools.cpp"],\n'
+     '    dynamic_deps = ["//:transitive_dynamic_deps"],\n'
+     '    deps = DEPENDENCIES.values() + [\n        "//:interactive_markers_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\n'
+     'cc_test(\n    name = "test_interactive_marker_server",'),
+])
+
 # MODULE.bazel edits: (old module dep to drop, new module deps to add), versions come from the workspace pins.
 MODULE_FIXUPS = {
     "rosidl_generator_py": ([], ["rosidl_generator_py_test_msgs"]),

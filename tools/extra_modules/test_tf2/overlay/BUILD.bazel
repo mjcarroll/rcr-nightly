@@ -70,7 +70,8 @@ ament_index(
 [
     cc_binary(
         name = name,
-        srcs = ["test/{}.cpp".format(name), "test/permuter.hpp"],
+        # executor_spinner.hpp: ros2/geometry2#1045
+        srcs = ["test/{}.cpp".format(name), "test/executor_spinner.hpp", "test/permuter.hpp"],
         data = [":ament_index"],
         dynamic_deps = [":transitive_dynamic_deps"],
         local_defines = ros_local_defines(),
