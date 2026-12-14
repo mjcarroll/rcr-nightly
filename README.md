@@ -16,8 +16,7 @@ recreated on every run.
    (`tools/reconcile_overlay.py`) so new/removed files and tests on master are picked up.
 3. `tools/master_fixups.py` and `tools/source_patches/` carry what the reconciler can't infer.
 4. `tools/extra_modules/` adds unreleased packages that only exist on master (extra test modules).
-5. `tools/make_bcr_bump.py` / `bcr_bumps.json` bump BCR deps that master needs newer.
-6. `tools/run_nightly_master.sh` wires it all into the workspace and runs `bazel test --config=ci`.
+5. `tools/run_nightly_master.sh` wires it all into the workspace and runs `bazel test --config=ci`.
 
 ## Where the patches live
 
@@ -26,7 +25,7 @@ recreated on every run.
 | Build-file edits to an overlay | `tools/master_fixups.py` | master drift in BUILD/overlay files |
 | Patches to upstream source | `tools/source_patches/<pkg>/*.patch` | real upstream bugs / libc++ gaps, one file per patch |
 | Unreleased packages | `tools/extra_modules/<pkg>/` | packages with no RCR module yet |
-| BCR version bumps | `tools/bcr_bumps.json` | deps master needs newer than BCR |
+| BCR version overrides | `tools/run_nightly_master.sh` | BCR modules master needs newer than the RCR pins |
 
 Source patches that are also proposed upstream should say so in the patch header and be dropped
 here once merged.

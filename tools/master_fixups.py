@@ -105,12 +105,6 @@ FIXUPS = {
         ("test/BUILD.bazel", '    local_defines = ros_local_defines(),\n',
          '    local_defines = ros_local_defines() + [\'AMENT_INDEX_CPP_TEST_DIR=\\\\"../ament_index_cpp+/test\\\\"\'],\n'),
     ],
-    # chdir() needs <unistd.h>; libc++ no longer provides it transitively.
-    "libyaml_vendor": [(
-        "BUILD.bazel",
-        "    content = [\n        '__attribute__((constructor))",
-        "    content = [\n        '#include <unistd.h>',\n        '__attribute__((constructor))",
-    )],
     # Upstream dropped src/manifest.cpp: PLUGINLIB_EXPORT_CLASS now lives in raw_publisher.cpp /
     # raw_subscriber.cpp, which are part of the main library. Keep the plugins shared library as a shell.
     "point_cloud_transport": [(
@@ -122,21 +116,6 @@ FIXUPS = {
     )],
     # The reconciler appended the new upstream gtest sources to every sibling srcs list (the plugin
     # libraries included). Remove them there and give each its own cc_test (CMake: ament_add_gtest).
-    "class_loader": [
-        ("test/BUILD.bazel", '        "external_load_test.cpp",\n', ''),
-        ("test/BUILD.bazel", '        "unmanaged_test.cpp",\n', ''),
-        ("test/BUILD.bazel", '        "multi_library_exit_test.cpp",\n', ''),
-        ("test/BUILD.bazel",
-         'cc_test(\n    name = "class_loader_utest",',
-         '[cc_test(\n'
-         '    name = "class_loader_" + test,\n'
-         '    srcs = [\n        "base.hpp",\n        test + ".cpp",\n    ],\n'
-         '    data = [\n        ":ament_index_class_loader_utest",\n    ],\n'
-         '    dynamic_deps = ["//:transitive_dynamic_deps"],\n'
-         '    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n'
-         ') for test in [\n    "external_load_test",\n    "multi_library_exit_test",\n    "unmanaged_test",\n]]\n\n'
-         'cc_test(\n    name = "class_loader_utest",'),
-    ],
     # New upstream service (used by rosbag2_transport's recorder) that the release overlay does not know about.
     "rosbag2_interfaces": [
         ("srv/BUILD.bazel", '    "GetRate.srv",\n', '    "GetRate.srv",\n    "GetSubscribedTopics.srv",\n'),
@@ -157,21 +136,14 @@ FIXUPS = {
         ("BUILD.bazel", '        "//test/msg:ArrayVal",\n', '        "//test/msg:ArrayVal",\n        "//test/msg:Constants",\n'),
         ("BUILD.bazel", '        "//test/msg:ArrayVal.msg",\n', '        "//test/msg:ArrayVal.msg",\n        "//test/msg:Constants.msg",\n'),
     ],
-    # qt_cc_test defaults to QT_QPA_PLATFORM=offscreen (and that wins over --test_env); under it Qt's winId() is not an
-    # X window, so Ogre cannot create a GLX render window on it. Tests that render need the xcb platform (Xvfb on CI).
     "class_loader": [
         # upstream now builds src/shared_library.cpp only with CLASS_LOADER_USE_RCPPUTILS=OFF; the default (ON) aliases
         # rcpputils::SharedLibrary in the header, so compiling it clashes.
         ("BUILD.bazel", '        "src/multi_library_class_loader.cpp",\n        "src/shared_library.cpp",\n',
          '        "src/multi_library_class_loader.cpp",\n'),
-        ("test/BUILD.bazel", '        "external_load_test.cpp",\n', ''),
-        ("test/BUILD.bazel", '        "multi_library_exit_test.cpp",\n', ''),
-        ("test/BUILD.bazel", '        "shared_library_test.cpp",\n', ''),
         ("test/BUILD.bazel", '        "shared_library_test_library.cpp",\n', ''),
-        ("test/BUILD.bazel", '        "unmanaged_test.cpp",\n', ''),
         ("test/BUILD.bazel", 'cc_test(\n    name = "class_loader_fviz_test",', 'class_loader_plugin(\n    name = "class_loader_TestSharedLibrary",\n    srcs = ["shared_library_test_library.cpp"],\n    deps = ["//:class_loader_headers"],\n)\n\nament_index(\n    name = "ament_index_unmanaged_test",\n    libraries = [\n        ":class_loader_TestPlugins1",\n        ":class_loader_TestPlugins2",\n        ":class_loader_TestPlugins3",\n    ],\n)\n\ncc_test(\n    name = "class_loader_unmanaged_test",\n    srcs = ["unmanaged_test.cpp", "base.hpp"],\n    data = [":ament_index_unmanaged_test"],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\nament_index(\n    name = "ament_index_external_load_test",\n    libraries = [\n        ":class_loader_TestPlugins1",\n        ":class_loader_TestPlugins2",\n    ],\n)\n\ncc_test(\n    name = "class_loader_external_load_test",\n    srcs = ["external_load_test.cpp", "base.hpp"],\n    data = [":ament_index_external_load_test"],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\nament_index(\n    name = "ament_index_multi_library_exit_test",\n    libraries = [\n        ":class_loader_TestPlugins1",\n        ":class_loader_TestPlugins2",\n    ],\n)\n\ncc_test(\n    name = "class_loader_multi_library_exit_test",\n    srcs = ["multi_library_exit_test.cpp"],\n    data = [":ament_index_multi_library_exit_test"],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\nament_index(\n    name = "ament_index_shared_library_test",\n    libraries = [":class_loader_TestSharedLibrary"],\n)\n\ncc_test(\n    name = "class_loader_shared_library_test",\n    srcs = ["shared_library_test.cpp"],\n    data = [":ament_index_shared_library_test"],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\ncc_test(\n    name = "class_loader_fviz_test",'),
         # ros/class_loader#244 and #245: new static_loader_exit_test, multi_library_exit_test needs base.hpp
-        ('test/BUILD.bazel', '        "static_loader_exit_test.cpp",\n', ''),
         ('test/BUILD.bazel', 'ament_index(\n    name = "ament_index_unique_ptr_test",\n    libraries = [\n        ":class_loader_TestPlugins1",\n        ":class_loader_TestPlugins2",\n        ":class_loader_TestPlugins3",\n    ],\n)\n\ncc_test(\n    name = "class_loader_unique_ptr_test",\n    srcs = [\n        "base.hpp",\n    ],\n    data = [\n        ":ament_index_unique_ptr_test",\n    ],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\n', ''),
         ('test/BUILD.bazel', '    srcs = ["multi_library_exit_test.cpp"],', '    srcs = ["multi_library_exit_test.cpp", "base.hpp"],'),
         ('test/BUILD.bazel', 'cc_test(\n    name = "class_loader_fviz_test",', 'ament_index(\n    name = "ament_index_static_loader_exit_test",\n    libraries = [":class_loader_TestPlugins1"],\n)\n\ncc_test(\n    name = "class_loader_static_loader_exit_test",\n    srcs = ["static_loader_exit_test.cpp", "base.hpp"],\n    data = [":ament_index_static_loader_exit_test"],\n    dynamic_deps = ["//:transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n        "//:class_loader_library",\n        "@rosdistro//cc:googletest",\n    ],\n)\n\ncc_test(\n    name = "class_loader_fviz_test",'),
@@ -214,9 +186,8 @@ FIXUPS = {
         ('BUILD.bazel', '    executables = [\n        "scripts/rviz1_to_rviz2.py",\n    ],\n', ''),
         ('test/BUILD.bazel', 'py_pytest(\n    name = "rviz1_to_2_check",\n    srcs = [\n    ],\n    data = ["//:scripts/rviz1_to_rviz2.py"] + [\n    ],\n    env = {\n        "_CONFIG_PATH": "../rviz2+/test/tools/configs",\n        "_SCRIPT_PATH": "$(rootpath //:scripts/rviz1_to_rviz2.py)",\n    },\n    deps = [requirement("pyyaml")],\n)\n', ''),
     ],
-    # upstream added test/xml_parsing_test.cpp (ros/pluginlib#317); the reconciler puts it in the plugin library.
+    # upstream added test/xml_parsing_test.cpp (ros/pluginlib#317): add it to the gtests.
     "pluginlib": [
-        ('test/BUILD.bazel', '        "xml_parsing_test.cpp",\n', ''),
         ('test/BUILD.bazel', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n])', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n    "xml_parsing_test.cpp",\n])'),
         ('test/BUILD.bazel', '    "unique_ptr_test",\n]]', '    "unique_ptr_test",\n    "xml_parsing_test",\n]]'),
         # utest's libraryPathEndingInSeparator prepends to AMENT_PREFIX_PATH, which turns off ament_index_cpp's
@@ -224,7 +195,6 @@ FIXUPS = {
         ('test/BUILD.bazel', '    dynamic_deps = [":transitive_dynamic_deps"],\n    deps = DEPENDENCIES.values() + [\n',
          '    dynamic_deps = [":transitive_dynamic_deps"],\n    env = {"AMENT_PREFIX_PATH": "."},\n    deps = DEPENDENCIES.values() + [\n'),
         # ros/pluginlib#319: list_plugins_test is its own gtest that runs the list_plugins binary.
-        ('test/BUILD.bazel', '        "list_plugins_test.cpp",\n', ''),
         ('test/BUILD.bazel', '[cc_test(\n    name = "pluginlib_{0}"',
          'cc_test(\n    name = "pluginlib_list_plugins_test",\n    srcs = ["list_plugins_test.cpp"],\n'
          '    data = [\n        ":ament_index_real",\n        "//:ament_index",\n        "//:list_plugins",\n    ],\n'
@@ -232,6 +202,8 @@ FIXUPS = {
          '    local_defines = [\'LIST_PLUGINS_EXECUTABLE=\\\\"../pluginlib+/list_plugins\\\\"\'],\n'
          '    deps = DEPENDENCIES.values() + [\n        "@rosdistro//cc:googletest",\n    ],\n)\n\n[cc_test(\n    name = "pluginlib_{0}"'),
     ],
+    # qt_cc_test defaults to QT_QPA_PLATFORM=offscreen (and that wins over --test_env); under it Qt's winId() is not an
+    # X window, so Ogre cannot create a GLX render window on it. Tests that render need the xcb platform (Xvfb on CI).
     "rviz_common": [
         ("BUILD.bazel", '    name = "frame_manager_test",\n    srcs = [],\n    data = TEST_DATA,\n',
          '    name = "frame_manager_test",\n    srcs = [],\n    data = TEST_DATA,\n'
@@ -294,16 +266,13 @@ FIXUPS = {
         ("BUILD.bazel", '            "@rmw_fastrtps_dynamic_cpp",\n', ""),
         ("BUILD.bazel", '            "@rmw_fastrtps_dynamic_cpp//:ament_package",\n', ""),
         ("BUILD.bazel", '        ":rmw_fastrtps_dynamic_cpp": ["@rmw_fastrtps_dynamic_cpp//:ament_package"],\n', ""),
-        ("BUILD.bazel", '        "@rmw_fastrtps_dynamic_cpp//:ament_package",\n', ""),
         ("BUILD.bazel",
          '        ":rmw_fastrtps_dynamic_cpp": "@rmw_fastrtps_dynamic_cpp//:rmw_fastrtps_dynamic_cpp_library",\n', ""),
         ("BUILD.bazel",
          '        ":rmw_fastrtps_dynamic_cpp": "@rmw_fastrtps_dynamic_cpp//:rmw_fastrtps_dynamic_cpp",\n', ""),
     ],
-    # ros2/rcl#1373 added a gtest that the reconciler appends to the wait_for_entity_helpers library; it is
-    # its own test binary (CMake: ament_add_gtest_executable).
+    # ros2/rcl#1373 added a gtest; it is its own test binary (CMake: ament_add_gtest_executable).
     "rcl": [
-        ("test/BUILD.bazel", '        "rcl/test_logging_rosout_cleanup_error.cpp",\n', ''),
         ("test/BUILD.bazel", '    "test_logging_rosout",\n',
          '    "test_logging_rosout",\n    "test_logging_rosout_cleanup_error",\n'),
         # it loads the real functions from these libraries by name (CMakeLists sets the same two definitions).
@@ -341,7 +310,7 @@ MODULE_FIXUPS = {
     "rmw_implementation": (["rmw_fastrtps_dynamic_cpp"], []),
     "rosbag2_py": ([], ["rosbag2_interfaces"]),
     "rqt_bag": ([], ["std_msgs", "rosgraph_msgs"]),
-    "rviz_default_plugins": ([], ["urdf", "urdf_parser_plugin"]),
+    "rviz_default_plugins": ([], ["urdf_parser_plugin"]),
     "rmw_fastrtps_cpp": (["rmw_fastrtps_shared_cpp"],
                          ["rmw_security_common", "rosidl_typesupport_introspection_c", "rosidl_typesupport_introspection_cpp"]),
 }

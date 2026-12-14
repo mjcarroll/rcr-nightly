@@ -27,7 +27,6 @@ if [ -z "${SKIP_GENERATE:-}" ]; then
   python3 -u tools/make_master_module.py --rcr ros-central-registry --out master-registry \
     --workspace-module $W/MODULE.bazel.orig --map ros2_repos_packages.json $(cat pkgs_ros2_repos.txt) > gen_all.log 2>&1
   python3 -u tools/make_extra_module.py --rcr ros-central-registry --out master-registry --workspace-module $W/MODULE.bazel.orig $(ls tools/extra_modules) >> gen_all.log 2>&1
-  python3 -u tools/make_bcr_bump.py --out master-registry >> gen_all.log 2>&1
   # a package that fails to generate falls back to its release, which in a PR run would pass without testing the PR
   [ -z "${PR_DIR:-}" ] || python3 - "$PR_DIR/changed.txt" <<'PY'
 import json, sys
@@ -51,11 +50,14 @@ if [ -n "${SLIM_ROSDISTRO:-}" ]; then
   RDP="$RDP, \"//:rosdistro_slim.patch\""
 fi
 echo "single_version_override(module_name = \"rosdistro\", version = \"$RD\", patches = [$RDP], patch_strip = 1)" >> $W/MODULE.bazel
-# foonathan_memory runs a freshly built tool in a genrule but lists it in srcs, not tools: its shared libraries
-# (libc++) are then not inputs of the action, which fails under remote execution or when the remote cache
-# left them undownloaded
-cp tools/bcr_patches/foonathan_memory_genrule_tools.patch $W/foonathan_memory_genrule_tools.patch
-echo 'single_version_override(module_name = "foonathan_memory", version = "0.7.3.bcr.2", patches = ["//:foonathan_memory_genrule_tools.patch"], patch_strip = 1)' >> $W/MODULE.bazel
+# BCR modules newer than the RCR pins:
+# - foonathan_memory 0.7.3.bcr.3 (bazelbuild/bazel-central-registry#12291) probes the node sizes at compile time;
+#   bcr.2 ran a freshly built tool whose libc++ was not an input of the action (fails under remote execution).
+# - mcap >= 2.2.0: rosbag2_storage_mcap on master uses ReadMessageOptions::startingAt/endingAt.
+cat >> $W/MODULE.bazel <<'EOF'
+single_version_override(module_name = "foonathan_memory", version = "0.7.3.bcr.3")
+single_version_override(module_name = "mcap", version = "2.2.0")
+EOF
 # the released-package patterns, plus the extra (unreleased) test modules
 tr ' ' '\n' < pkgs_ros2_repos.txt | sed '/^$/d; s|^|@|; s|$|//...|' | LC_ALL=C sort > $W/nightly-targets.txt
 for m in $(ls tools/extra_modules); do echo "@$m//..." >> $W/nightly-targets.txt; done
