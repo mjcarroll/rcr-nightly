@@ -316,18 +316,11 @@ FIXUPS = {
     ],
 }
 
-# New upstream tests the reconciler adds to every test library's srcs (2026-12-14).
-# ros2/rviz#1870: display tests (Qt Test, QT_SCALE_FACTOR); upstream skips them without a display and the
-# nightly does not run display tests, so keep them out of the fixture libraries.
-FIXUPS.setdefault("rviz_common", []).append(("test/BUILD.bazel", '        "viewport_mouse_event_test.cpp",\n', ''))
-FIXUPS.setdefault("rviz_rendering", []).append(
-    ("test/BUILD.bazel", '        "rviz_rendering/render_window_scaling_test.cpp",\n', ''))
-FIXUPS.setdefault("rviz_default_plugins", []).append(
-    ("test/BUILD.bazel", '        "rviz_default_plugins/viewport_coordinate_conversion_test.cpp",\n', ''))
-# ros-visualization/interactive_markers#131: test_tools is its own gtest (interactive_markers, geometry_msgs,
-# visualization_msgs), not part of the fixtures library.
+# ros2/rcutils#617: test_logging_format_string is its own gtest (the reconciler leaves new tests out).
+FIXUPS.setdefault("rcutils", []).append(("BUILD.bazel", '    ("test_strerror", "test_strerror.cpp"): {},\n',
+    '    ("test_strerror", "test_strerror.cpp"): {},\n    ("test_logging_format_string", "test_logging_format_string.cpp"): {},\n'))
+# ros-visualization/interactive_markers#131 (2026-12-14): the new test_tools gtest (the reconciler leaves new tests out).
 FIXUPS.setdefault("interactive_markers", []).extend([
-    ("test/BUILD.bazel", '        "interactive_markers/test_tools.cpp",\n', ''),
     ("test/BUILD.bazel", 'cc_test(\n    name = "test_interactive_marker_server",',
      'cc_test(\n    name = "test_tools",\n    srcs = ["interactive_markers/test_tools.cpp"],\n'
      '    dynamic_deps = ["//:transitive_dynamic_deps"],\n'

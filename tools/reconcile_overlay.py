@@ -165,6 +165,10 @@ def reconcile_build(build, base, others, baseline, referenced_elsewhere_pkg, pro
                 continue
             d, ext = os.path.dirname(rel), os.path.splitext(rel)[1]
             placed = False
+            # a new test source never goes into a library: linked into a fixture library, its TESTs (and
+            # fixtures, e.g. a second Ogre root) would run inside every test binary that uses the fixture
+            stem = os.path.splitext(os.path.basename(rel))[0]
+            test_src = ext in SRC_EXT and (stem.startswith("test_") or stem.endswith("_test"))
             dsib = [(n, m) for n, m in dicts if n not in drop and any(os.path.dirname(x) == d for x in re.findall(r'"([^"]+)"', m.group(3)))]
             if dsib and ext == ".cpp" and os.path.basename(rel).startswith("test_"):
                 nm = os.path.splitext(os.path.basename(rel))[0]
@@ -180,6 +184,8 @@ def reconcile_build(build, base, others, baseline, referenced_elsewhere_pkg, pro
                 if kind in ("cc_test", "cc_binary") and attr == "srcs":
                     rep["new_tests"].append(rel); placed = True
                     continue
+                if test_src:
+                    continue
                 pos = c
                 for n in range(o + 1, c):
                     m = ITEM.match(lines[n])
@@ -188,7 +194,7 @@ def reconcile_build(build, base, others, baseline, referenced_elsewhere_pkg, pro
                         break
                 inserts.setdefault(pos, []).append(f'{ind}    "{rel}",')
                 placed = True
-            if not placed and _family(ext) in ("hdr", "src") and "test" not in d.split("/") and "tests" not in d.split("/"):
+            if not placed and not test_src and _family(ext) in ("hdr", "src") and "test" not in d.split("/") and "tests" not in d.split("/"):
                 # fallback: library list (not a cc_test) of the same family sharing the longest directory prefix
                 best, best_score = None, 0
                 for attr, o, c, ind, kind in lists:
@@ -213,6 +219,8 @@ def reconcile_build(build, base, others, baseline, referenced_elsewhere_pkg, pro
                             break
                     inserts.setdefault(pos, []).append(f'{ind}    "{rel}",')
                     placed = True
+            if not placed and test_src:
+                rep["new_tests"].append(rel); continue
             if placed:
                 if rel not in rep["added"] and rel not in rep["new_tests"]:
                     rep["added"].append(rel)
