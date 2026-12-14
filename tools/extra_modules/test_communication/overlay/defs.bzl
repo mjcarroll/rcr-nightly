@@ -42,10 +42,10 @@ def configured_launch_test(name, template, substitutions, exes = [], files = [],
     ]) + " -e \"s|\\['ros2', 'daemon', 'stop'\\]|['true']|\" -e \"s|\\.txt'|'|g\" $(location {}) > $@".format(template)
     native.genrule(
         name = name + "_configure",
-        srcs = [template] + files,
+        # srcs, not tools: tools would build the executables (and rcl etc.) again in the exec config
+        srcs = [template] + files + exes,
         outs = [name + "_launch.py"],
         cmd = cmd,
-        tools = exes,
     )
     launch_ros_test(
         name = name,

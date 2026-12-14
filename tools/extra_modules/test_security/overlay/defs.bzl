@@ -42,10 +42,10 @@ def configured_launch_test(name, template, substitutions, exes = [], files = [],
     ]) + " -e \"s|\\['ros2', 'daemon', 'stop'\\]|['true']|\" -e \"s|\\.txt'|'|g\" -e \"s|'ABS::\\([^']*\\)'|os.path.abspath('\\1')|g\" $(location {}) > $@".format(template)
     native.genrule(
         name = name + "_configure",
-        srcs = [template] + files,
+        # srcs, not tools: tools would build the executables (and rcl etc.) again in the exec config
+        srcs = [template] + files + exes,
         outs = [name + "_launch.py"],
         cmd = cmd,
-        tools = exes,
     )
     launch_ros_test(
         name = name,
@@ -76,6 +76,8 @@ sros_keystore = rule(
     implementation = _sros_keystore_impl,
     attrs = {
         "invalid_cert": attr.label(allow_single_file = True, mandatory = True),
-        "tool": attr.label(executable = True, cfg = "exec", mandatory = True),
+        # target, not exec: the nightly builds and runs on the same platform, and an exec-config tool
+        # would build rclpy and the rcl stack a second time (which the RCR toolchain no longer analyses).
+        "tool": attr.label(executable = True, cfg = "target", mandatory = True),
     },
 )
