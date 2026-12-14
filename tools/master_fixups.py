@@ -216,9 +216,6 @@ FIXUPS = {
     ],
     # upstream added test/xml_parsing_test.cpp (ros/pluginlib#317); the reconciler puts it in the plugin library.
     "pluginlib": [
-        # the test_pluginlib fixture package needs its own manifest: getClassPackage reads the name from it
-        ("BUILD.bazel", '    export_name = "test_pluginlib",\n    libraries = ["//test:test_plugins"],\n    package_xml = "package.xml",\n',
-         '    export_name = "test_pluginlib",\n    libraries = ["//test:test_plugins"],\n    package_xml = "//test:test_package.xml",\n'),
         ('test/BUILD.bazel', '        "xml_parsing_test.cpp",\n', ''),
         ('test/BUILD.bazel', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n])', '    "unique_ptr_test.cpp",\n    "utest.cpp",\n    "xml_parsing_test.cpp",\n])'),
         ('test/BUILD.bazel', '    "unique_ptr_test",\n]]', '    "unique_ptr_test",\n    "xml_parsing_test",\n]]'),
@@ -285,8 +282,8 @@ FIXUPS = {
         ("test/BUILD.bazel",
          '    "@rmw_fastrtps_shared_cpp//:rmw_fastrtps_shared_cpp": "@rmw_fastrtps_shared_cpp//:rmw_fastrtps_shared_cpp_library",\n', ''),
         ("BUILD.bazel",
-         '    hdrs = HEADERS,\n    includes = ["include"],\n    local_defines = ros_local_defines(),\n    deps = DEPENDENCIES.values(),',
-         '    hdrs = HEADERS,\n    includes = ["include", "src"],\n    local_defines = ros_local_defines(),\n    deps = DEPENDENCIES.values(),'),
+         '    hdrs = HEADERS,\n    includes = ["include"],\n',
+         '    hdrs = HEADERS,\n    includes = ["include", "src"],\n'),
     ],
     # Upstream removed rmw_fastrtps_dynamic_cpp / rmw_fastrtps_shared_cpp (rmw_fastrtps#923); the stale RCR release
     # no longer compiles against master rmw (rmw_send_response takes a const response), so drop it from the set.
