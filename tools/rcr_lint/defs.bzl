@@ -6,7 +6,8 @@ _CPP = ["**/*.c", "**/*.cc", "**/*.cpp", "**/*.cxx", "**/*.h", "**/*.hh", "**/*.
 
 _FILES = {
     "copyright": _CPP + ["**/*.py", "**/*.cmake", "CMakeLists.txt", "**/CMakeLists.txt"],
-    "cpplint": _CPP,
+    # cpplint reads CPPLINT.cfg from the directories above each file (e.g. rosbag2_storage_mcap's filters)
+    "cpplint": _CPP + ["CPPLINT.cfg", "**/CPPLINT.cfg"],
     "lint_cmake": ["CMakeLists.txt", "**/CMakeLists.txt", "**/*.cmake"],
     "uncrustify": _CPP,
     "xmllint": ["**/*.xml"],

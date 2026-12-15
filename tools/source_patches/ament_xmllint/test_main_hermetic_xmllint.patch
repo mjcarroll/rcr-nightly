@@ -1,0 +1,12 @@
+--- a/test/test_main.py
++++ b/test/test_main.py
+@@ -56,6 +56,9 @@
+     (tmp_path / 'a_valid.xml').write_text(VALID_XML)
+     monkeypatch.chdir(tmp_path)
+     monkeypatch.setattr(shutil, 'which', lambda name: None)
++    # RCR: main() prefers the hermetic xmllint from the runfiles over PATH
++    import ament_xmllint.main
++    monkeypatch.setattr(ament_xmllint.main, 'find_xmllint', lambda: None)
+ 
+     assert main(argv=[]) == 1
+ 

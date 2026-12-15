@@ -1,13 +1,11 @@
 # Targets known to fail: `<target> <rmw>[,<rmw>...]|*`. The nightly report fails only on failures that are not listed here,
 # and lists entries that now pass so they can be removed. FLAKY results never fail the report.
 # Seeded from runs 45227944191 (fastrtps), 45236228949 (zenoh) and 45214605197 (cyclonedds).
-@ament_xmllint//:test_xmllint *
 @camera_info_manager_py//test:test_zoom_camera_info_manager *
 @image_tools//:test_uncrustify rmw_fastrtps_cpp,rmw_zenoh_cpp
 @rcl_action//test:test_action_communication rmw_fastrtps_cpp
 # compares command output; Connext prints its license banner into it
 @ros2topic//test:test_echo_pub rmw_connextdds
-@rosbag2_storage_mcap//:test_cpplint rmw_fastrtps_cpp,rmw_zenoh_cpp
 @rqt_py_common//test:rqt_py_common *
 # tests pass; static rclcpp node destroyed at exit() after zenoh's tokio TLS is gone -> abort in z_undeclare_queryable
 @rviz_default_plugins//test:image_display_test rmw_zenoh_cpp
