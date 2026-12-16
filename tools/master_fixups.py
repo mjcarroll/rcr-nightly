@@ -309,6 +309,9 @@ MODULE_FIXUPS = {
     "camera_info_manager_py": ([], ["ament_mypy"]),
     "rmw_implementation": (["rmw_fastrtps_dynamic_cpp"], []),
     "rosbag2_py": ([], ["rosbag2_interfaces"]),
+    # its BUILD.bazel is replaced (overlay_replacements): the composable nodes and their test
+    "rosbag2": ([], ["ament_index_cpp", "composition_interfaces", "rclcpp", "rclcpp_components", "rcpputils",
+                     "rosbag2_interfaces", "test_msgs"]),
     "rqt_bag": ([], ["std_msgs", "rosgraph_msgs"]),
     "rviz_default_plugins": ([], ["urdf_parser_plugin"]),
     "rmw_fastrtps_cpp": (["rmw_fastrtps_shared_cpp"],

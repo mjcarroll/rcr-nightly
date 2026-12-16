@@ -1,0 +1,169 @@
+# rcr-nightly: rolling's rosbag2 is no longer a metapackage: it builds the rosbag2::Player and
+# rosbag2::Recorder composable nodes, player/recorder executables and test_composable_nodes.
+# Copyright 2026 Open Source Robotics Foundation, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+load("@rclcpp_components//:defs.bzl", "rclcpp_components_register_nodes")
+load("@rosdistro//ament:defs.bzl", "ament_index", "ament_package")
+load("@rosdistro//cc:defs.bzl", "collect_transitive_dynamic_deps", "ros_local_defines")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library", "cc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+### ALIASES
+
+alias(
+    name = "rosbag2",
+    actual = "@rosbag2_py",
+)
+
+### COMPOSABLE NODES
+
+HEADERS = [
+    "include/rosbag2/composable_player.hpp",
+    "include/rosbag2/composable_recorder.hpp",
+    "include/rosbag2/visibility_control.hpp",
+]
+
+DEPENDENCIES = {
+    "@rclcpp//:rclcpp": "@rclcpp//:rclcpp_library",
+    "@rclcpp_components//:rclcpp_components": "@rclcpp_components//:rclcpp_components_library",
+    "@rosbag2_transport//:rosbag2_transport": "@rosbag2_transport//:rosbag2_transport_library",
+}
+
+cc_library(
+    name = "rosbag2_nodes_library",
+    srcs = [
+        "src/rosbag2/composable_player.cpp",
+        "src/rosbag2/composable_recorder.cpp",
+    ],
+    hdrs = HEADERS,
+    includes = ["include"],
+    local_defines = ros_local_defines() + ["ROSBAG2_BUILDING_LIBRARY"],
+    deps = DEPENDENCIES.values(),
+)
+
+cc_shared_library(
+    name = "rosbag2_nodes",
+    dynamic_deps = DEPENDENCIES.keys(),
+    exports_filter = ["//:__subpackages__"],
+    deps = [":rosbag2_nodes_library"],
+)
+
+rclcpp_components_register_nodes(
+    name = "components",
+    component = ":rosbag2_nodes",
+    plugins = [
+        "rosbag2::Player",
+        "rosbag2::Recorder",
+    ],
+)
+
+collect_transitive_dynamic_deps(
+    name = "transitive_dynamic_deps",
+    dynamic_deps = [":rosbag2_nodes"],
+)
+
+# upstream's own main()s (src/rosbag2/node_main.hpp), not the generated ones
+EXECUTABLES = [
+    "player",
+    "recorder",
+]
+
+[cc_binary(
+    name = executable,
+    srcs = [
+        "src/rosbag2/{0}_main.cpp".format(executable),
+        "src/rosbag2/node_main.hpp",
+    ],
+    dynamic_deps = [":transitive_dynamic_deps"],
+    deps = [
+        ":rosbag2_nodes_library",
+        "@rclcpp//:rclcpp_library",
+    ],
+) for executable in EXECUTABLES]
+
+ament_index(
+    name = "ament_index",
+    components = [":components"],
+    # installed to lib/rosbag2/, where test_composable_nodes looks them up
+    lib_data = [":{0}".format(e) for e in EXECUTABLES],
+    libraries = [":rosbag2_nodes"],
+    package_xml = "package.xml",
+    deps = [
+        "@rosbag2_compression_zstd//:ament_package",
+        "@rosbag2_cpp//:ament_index",
+        "@rosbag2_storage_default_plugins//:ament_index",
+        "@rosbag2_transport//:ament_index",
+        "@test_msgs//:ament_index",
+    ],
+)
+
+### TESTS
+
+TEST_DEPENDENCIES = DEPENDENCIES | {
+    ":rosbag2_nodes": ":rosbag2_nodes_library",
+    "@ament_index_cpp//:ament_index_cpp": "@ament_index_cpp//:ament_index_cpp_library",
+    "@composition_interfaces//:cc_shared": "@composition_interfaces//:cc",
+    "@rclcpp_components//:component_manager": "@rclcpp_components//:component_manager_library",
+    "@rcpputils//:rcpputils": "@rcpputils//:rcpputils_library",
+    "@rosbag2_cpp//:rosbag2_cpp": "@rosbag2_cpp//:rosbag2_cpp_library",
+    "@rosbag2_interfaces//:cc_shared": "@rosbag2_interfaces//:cc",
+    "@rosbag2_storage//:rosbag2_storage": "@rosbag2_storage//:rosbag2_storage_library",
+    "@rosbag2_test_common//:rosbag2_test_common": "@rosbag2_test_common//:rosbag2_test_common_library",
+    "@test_msgs//:cc_shared": "@test_msgs//:cc",
+}
+
+collect_transitive_dynamic_deps(
+    name = "test_transitive_dynamic_deps",
+    dynamic_deps = TEST_DEPENDENCIES.keys(),
+)
+
+cc_test(
+    name = "test_composable_nodes",
+    size = "medium",
+    srcs = ["test/rosbag2/test_composable_nodes.cpp"],
+    data = [":ament_index"],
+    dynamic_deps = [":test_transitive_dynamic_deps"],
+    local_defines = ros_local_defines(),
+    deps = TEST_DEPENDENCIES.values() + [
+        "@rosdistro//cc:googletest",
+    ],
+)
+
+### PACKAGING
+
+ament_package(
+    name = "ament_package",
+    cmake_export_name = "export_rosbag2_nodes",
+    executables = [":{0}".format(e) for e in EXECUTABLES],
+    headers = HEADERS,
+    libraries = [":rosbag2_nodes"],
+    package_xml = "package.xml",
+    deps = [
+        ":ament_index",
+        "@ament_cmake//:ament_package",
+        "@rclcpp//:ament_package",
+        "@rclcpp_components//:ament_package",
+        "@ros2bag//:ament_package",
+        "@rosbag2_compression//:ament_package",
+        "@rosbag2_compression_zstd//:ament_package",
+        "@rosbag2_cpp//:ament_package",
+        "@rosbag2_py//:ament_package",
+        "@rosbag2_storage//:ament_package",
+        "@rosbag2_storage_default_plugins//:ament_package",
+        "@rosbag2_transport//:ament_package",
+        "@rosdistro//:ament_package",
+    ],
+)
